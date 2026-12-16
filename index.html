@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=202612170315">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -244,6 +244,20 @@
         <button type="button" id="btn-sidebar-new-page" class="sidebar-notion-action-icon" title="New Blank Page">
           <i class="fa-regular fa-pen-to-square"></i>
         </button>
+      </div>
+
+      <!-- NOTION WORKSPACE PAGES TREE (Hover arrows, +, •••) -->
+      <div class="sidebar-section">
+        <div class="section-header-collapsible" id="header-notion-pages">
+          <span class="sidebar-label">
+            <span>NOTION PAGES</span>
+            <i class="fa-solid fa-chevron-down section-arrow"></i>
+          </span>
+          <button type="button" id="btn-add-root-notion-page" class="btn-icon sidebar-header-plus" title="New blank Notion page">
+            <i class="fa-solid fa-plus"></i>
+          </button>
+        </div>
+        <div class="sidebar-nav sidebar-notion-tree" id="sidebar-notion-tree"></div>
       </div>
 
       <!-- WORK SECTION -->
@@ -582,6 +596,7 @@
             <input type="hidden" id="item-font-style" value="sans">
             <input type="hidden" id="item-small-text" value="false">
             <input type="hidden" id="item-full-width" value="false">
+            <input type="hidden" id="item-locked" value="false">
             <input type="hidden" id="item-tags" value="">
 
             <!-- Sticky Notion Top Chrome Bar -->
@@ -602,6 +617,12 @@
 
               <div class="notion-topbar-right">
                 <span id="notion-save-status" class="notion-save-status" title="Local & Cloud status">Blank Draft</span>
+                <button type="button" id="btn-notion-share" class="notion-topbar-text-btn" title="Copy Encrypted Share Link">
+                  Share
+                </button>
+                <button type="button" id="btn-notion-lock" class="btn-icon notion-topbar-icon-btn" title="Lock / Unlock page editing">
+                  <i class="fa-solid fa-unlock"></i>
+                </button>
                 <button type="button" id="btn-notion-favorite" class="btn-icon notion-topbar-icon-btn" title="Add to Favorites">
                   <i class="fa-regular fa-star"></i>
                 </button>
@@ -657,6 +678,9 @@
 
                 <!-- Notion Large Borderless H1 Title -->
                 <textarea id="item-title-input" class="notion-title-input" rows="1" placeholder="Untitled" autocomplete="off"></textarea>
+
+                <!-- 3D Flip Card Widget Slot (Shown on Card items) -->
+                <div id="notion-card-widget" class="notion-card-widget hidden"></div>
 
                 <!-- Notion Compact Database Properties Section -->
                 <div id="notion-properties-section" class="notion-properties-section">
@@ -1215,6 +1239,19 @@
     </div>
   </div>
 
+  <!-- FLOATING NOTION TEXT SELECTION TOOLBAR -->
+  <div id="notion-selection-toolbar" class="notion-selection-toolbar hidden" role="toolbar" aria-label="Text formatting">
+    <button type="button" class="notion-sel-btn" data-fmt="bold" title="Bold (**text**)"><strong>B</strong></button>
+    <button type="button" class="notion-sel-btn" data-fmt="italic" title="Italic (*text*)"><em>I</em></button>
+    <button type="button" class="notion-sel-btn" data-fmt="strike" title="Strikethrough (~~text~~)"><s>S</s></button>
+    <button type="button" class="notion-sel-btn" data-fmt="code" title="Inline Code (`text`)"><code>&lt;/&gt;</code></button>
+    <button type="button" class="notion-sel-btn" data-fmt="highlight" title="Highlight">{H}</button>
+    <button type="button" class="notion-sel-btn" data-fmt="mention" title="Link Page (@)">@</button>
+  </div>
+
+  <!-- FLOATING NOTION SIDEBAR NODE MENU (•••) -->
+  <div id="notion-sidebar-menu" class="notion-floating-popover notion-sidebar-menu hidden" role="menu"></div>
+
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1222,7 +1259,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612170200"></script>
+  <script src="app.js?v=202612170315"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
