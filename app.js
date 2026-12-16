@@ -2126,6 +2126,14 @@
       };
     }
 
+    const dupBtn = document.getElementById('btn-preview-duplicate');
+    if (dupBtn) {
+      dupBtn.classList.toggle('hidden', !!item.deleted);
+      dupBtn.onclick = () => {
+        duplicateItem(item.id, { openAfter: true });
+      };
+    }
+
     const shareBtn = document.getElementById('btn-preview-share');
     if (shareBtn) {
       shareBtn.onclick = () => {
@@ -2827,6 +2835,10 @@
                   <i class="fa-solid fa-pen-to-square"></i>
                   <span>Edit Item</span>
                 </button>
+                <button type="button" class="dropdown-item btn-duplicate">
+                  <i class="fa-regular fa-clone"></i>
+                  <span>Duplicate Item</span>
+                </button>
                 <button type="button" class="dropdown-item btn-move-item">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px; height:14px; flex-shrink:0;">
                     <path d="M5 19V9a2 2 0 0 1 2-2h12"></path>
@@ -3068,6 +3080,16 @@
         e.stopPropagation();
         if (menuDropdown) menuDropdown.classList.add('hidden');
         openEditModal(item.id);
+      });
+    }
+
+    const btnDuplicate = card.querySelector('.btn-duplicate');
+    if (btnDuplicate) {
+      btnDuplicate.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuDropdown) menuDropdown.classList.add('hidden');
+        card.classList.remove('dropdown-open');
+        duplicateItem(item.id, { openAfter: false });
       });
     }
 
@@ -4924,6 +4946,82 @@
     switchView(DOM.viewVault);
     closeModal();
     await saveVaultToGitHub();
+  }
+
+  function getUniqueDuplicateTitle(origTitle) {
+    const raw = (origTitle || 'Untitled').trim();
+    const base = raw.replace(/\s*\(Copy(?:\s+\d+)?\)$/i, '').trim() || 'Untitled';
+    const existing = new Set(
+      (state.vaultItems || [])
+        .filter(i => !i.deleted && i.title)
+        .map(i => i.title.trim().toLowerCase())
+    );
+    let n = 1;
+    let candidate = `${base} (Copy)`;
+    while (existing.has(candidate.toLowerCase()) && n < 1000) {
+      n += 1;
+      candidate = `${base} (Copy ${n})`;
+    }
+    return candidate;
+  }
+
+  async function duplicateItem(id, opts = {}) {
+    const origIdx = state.vaultItems.findIndex(i => String(i.id) === String(id));
+    if (origIdx === -1) return null;
+    const orig = state.vaultItems[origIdx];
+    const now = Date.now();
+    const newId = 'item_' + now + '_' + Math.random().toString(36).substr(2, 6);
+
+    const cloned = {
+      ...orig,
+      id: newId,
+      title: getUniqueDuplicateTitle(orig.title),
+      tags: Array.isArray(orig.tags) ? [...orig.tags] : [],
+      customFields: Array.isArray(orig.customFields)
+        ? orig.customFields.map(cf => ({ label: cf.label || '', value: cf.value || '', isSecret: !!cf.isSecret }))
+        : [],
+      linkedIds: Array.isArray(orig.linkedIds) ? [...orig.linkedIds] : [],
+      favorite: false,
+      archived: false,
+      deleted: false,
+      passwordHistory: [],
+      createdAt: now,
+      updatedAt: now,
+      passwordUpdatedAt: now
+    };
+    delete cloned.deletedAt;
+
+    // Insert right after original item in vaultItems and any custom order lists
+    state.vaultItems.splice(origIdx + 1, 0, cloned);
+    if (state.customOrders && typeof state.customOrders === 'object') {
+      Object.keys(state.customOrders).forEach(key => {
+        const list = state.customOrders[key];
+        if (Array.isArray(list)) {
+          const pos = list.indexOf(String(orig.id));
+          if (pos !== -1) {
+            list.splice(pos + 1, 0, String(cloned.id));
+          }
+        }
+      });
+    }
+
+    await renderVault();
+    if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
+
+    showToast('Item duplicated!', 'success', cloned.title);
+
+    if (opts.openAfter) {
+      await openPreviewModal(cloned.id, { pushHistory: true });
+    } else {
+      const newCard = DOM.itemsContainer?.querySelector(`.item-card[data-id="${cloned.id}"]`);
+      if (newCard) {
+        newCard.classList.add('item-card-just-duplicated');
+        newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    await saveVaultToGitHub();
+    return cloned;
   }
 
   async function toggleFavorite(id) {

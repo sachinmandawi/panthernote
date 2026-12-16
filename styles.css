@@ -4704,7 +4704,42 @@ html, body {
   min-width: 0;
 }
 
+@keyframes cardDuplicatePulse {
+  0% { border-color: rgba(139, 92, 246, 0.85); box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.28); }
+  100% { border-color: var(--border-color); box-shadow: none; }
+}
+
+.item-card.item-card-just-duplicated {
+  animation: cardDuplicatePulse 1.6s ease-out;
+}
+
+.preview-action-btn:hover {
+  border-color: rgba(139, 92, 246, 0.45);
+  color: #ffffff;
+  background: rgba(139, 92, 246, 0.12);
+}
+
 @media (max-width: 600px) {
+  .preview-header {
+    gap: 0.5rem;
+  }
+  .preview-header-main {
+    gap: 0.55rem;
+  }
+  .preview-icon-box {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    border-radius: 10px;
+  }
+  .preview-header-actions {
+    gap: 0.4rem;
+  }
+  .preview-action-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.9rem;
+  }
   .gh-connect-btn,
   .danger-wipe-btn,
   .gh-sync-btn,
