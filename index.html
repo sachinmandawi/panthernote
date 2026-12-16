@@ -521,6 +521,7 @@
         <!-- PREVIEW VIEW -->
         <section id="view-preview" class="view-section">
           <div class="glass-panel preview-container">
+            <nav id="preview-breadcrumbs" class="preview-breadcrumbs hidden" aria-label="Breadcrumb"></nav>
             <div class="preview-header">
               <div class="preview-header-main">
                 <button id="btn-preview-back" class="btn-icon preview-back-btn" title="Go back">
@@ -715,20 +716,47 @@
                 <!-- Note specific fields -->
                 <div id="fields-note" class="category-fields hidden">
                   <div class="form-group">
-                    <label for="item-notes">Secure Note Content</label>
-                    <textarea id="item-notes" class="auto-expand" rows="4" placeholder="Write sensitive notes, recovery codes, SSH keys..." style="resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
+                    <label for="item-notes">Secure Note Content <span class="sub-text">(Type <code class="mention-hint-key">@</code> to link any item)</span></label>
+                    <textarea id="item-notes" class="auto-expand" rows="4" placeholder="Write sensitive notes, recovery codes, SSH keys... Type @ to mention an item" style="resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
                   </div>
                 </div>
 
                 <!-- CUSTOM FIELDS DYNAMIC CONTAINER -->
                 <div id="custom-fields-wrapper" class="form-group mt-2">
-                  <label>Custom Fields <span class="sub-text">(e.g. PIN, Security Q&A, Support Phone)</span></label>
+                  <label>Custom Fields <span class="sub-text">(e.g. PIN, Security Q&amp;A, or type <code class="mention-hint-key">@</code> to link items)</span></label>
                   <div id="custom-fields-container" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;">
                     <!-- Dynamic rows will be injected here -->
                   </div>
                   <button type="button" id="btn-add-custom-field" class="btn btn-secondary btn-sm" style="align-self: flex-start; padding: 0.4rem 0.8rem; font-size: 0.75rem;">
                     <i class="fa-solid fa-plus"></i> Add Custom Field
                   </button>
+                </div>
+
+                <!-- LINKED ITEMS (@MENTION CROSS-LINKING) -->
+                <div id="linked-items-card" class="form-group mt-3 linked-items-card">
+                  <div class="linked-items-header">
+                    <label style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
+                      <i class="fa-solid fa-link" style="color: var(--accent-cyan);"></i> Linked Items <span class="sub-text">(@Mention Relations)</span>
+                    </label>
+                    <div class="linked-picker-wrapper" style="position: relative;">
+                      <button type="button" id="btn-open-linked-item-picker" class="btn btn-secondary btn-sm linked-add-btn">
+                        <i class="fa-solid fa-at"></i> Link Item
+                      </button>
+                      <div id="linked-item-popover" class="linked-item-popover hidden">
+                        <div class="linked-popover-head">
+                          <span>Link Vault Item</span>
+                          <button type="button" id="btn-close-linked-popover" class="btn-icon" style="width:22px; height:22px; font-size:0.75rem;" title="Close">
+                            <i class="fa-solid fa-xmark"></i>
+                          </button>
+                        </div>
+                        <input type="text" id="linked-item-search" placeholder="Search logins, cards, banks, notes..." autocomplete="off">
+                        <div id="linked-item-list" class="linked-item-list"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="linked-items-chips" class="linked-items-chips">
+                    <span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>
+                  </div>
                 </div>
 
                 <!-- CUSTOM TAGS / LABELS FIELD (INLINE MANAGEMENT) -->
@@ -1176,6 +1204,9 @@
       </div>
     </form>
   </div>
+
+  <!-- FLOATING @MENTION AUTOCOMPLETE POPOVER -->
+  <div id="mention-autocomplete-popover" class="mention-autocomplete-popover hidden" role="listbox" aria-label="Mention vault item"></div>
 
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>

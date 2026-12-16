@@ -413,7 +413,10 @@
     isSyncBroken: false,
     customCategories: [],
     customOrders: {},
-    selectedItemIds: new Set()
+    selectedItemIds: new Set(),
+    previewHistory: [],
+    currentPreviewId: null,
+    editingLinkedIds: []
   };
 
   // Auto-resize textareas
@@ -1536,18 +1539,175 @@
     return '<i class="fa-solid fa-globe" style="color:var(--text-muted);"></i>';
   }
 
-  async function generateItemPreviewHtml(item) {
+  // --- @MENTION CROSS-LINKING & BACKLINKS HELPERS ---
+  function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function extractMentionTitles(item) {
+    if (!item) return [];
+    const found = new Set();
+    const regex = /@\[([^\]\n]+)\]/g;
+    const scanText = (txt) => {
+      if (!txt || typeof txt !== 'string') return;
+      let m;
+      regex.lastIndex = 0;
+      while ((m = regex.exec(txt)) !== null) {
+        const t = m[1].trim();
+        if (t) found.add(t);
+      }
+    };
+    scanText(item.notes);
+    if (Array.isArray(item.customFields)) {
+      item.customFields.forEach(cf => {
+        if (cf && !cf.isSecret && cf.value) scanText(cf.value);
+      });
+    }
+    return Array.from(found);
+  }
+
+  function findItemByMentionTitle(rawTitle) {
+    if (!rawTitle || !Array.isArray(state.vaultItems)) return null;
+    const q = String(rawTitle).trim().toLowerCase();
+    if (!q) return null;
+    return (
+      state.vaultItems.find(i => !i.deleted && (i.title || '').trim().toLowerCase() === q) ||
+      state.vaultItems.find(i => (i.title || '').trim().toLowerCase() === q) ||
+      null
+    );
+  }
+
+  function getItemOutgoingLinkIds(item) {
+    if (!item || !Array.isArray(state.vaultItems)) return [];
+    const ids = new Set();
+    if (Array.isArray(item.linkedIds)) {
+      item.linkedIds.forEach(lid => {
+        const target = state.vaultItems.find(i => String(i.id) === String(lid) && !i.deleted);
+        if (target && target.id !== item.id) ids.add(target.id);
+      });
+    }
+    extractMentionTitles(item).forEach(title => {
+      const target = findItemByMentionTitle(title);
+      if (target && !target.deleted && target.id !== item.id) ids.add(target.id);
+    });
+    return Array.from(ids);
+  }
+
+  function getItemBacklinks(targetItem) {
+    if (!targetItem || !Array.isArray(state.vaultItems)) return [];
+    const targetTitleLower = (targetItem.title || '').trim().toLowerCase();
+    return state.vaultItems.filter(other => {
+      if (!other || other.deleted || other.id === targetItem.id) return false;
+      if (Array.isArray(other.linkedIds) && other.linkedIds.some(lid => String(lid) === String(targetItem.id))) {
+        return true;
+      }
+      if (!targetTitleLower) return false;
+      const mentioned = extractMentionTitles(other);
+      return mentioned.some(t => t.toLowerCase() === targetTitleLower);
+    });
+  }
+
+  function getItemTotalLinksCount(item) {
+    if (!item) return 0;
+    const allIds = new Set(getItemOutgoingLinkIds(item));
+    getItemBacklinks(item).forEach(b => allIds.add(b.id));
+    return allIds.size;
+  }
+
+  function syncRenamedItemMentions(oldTitle, newTitle) {
+    const oldClean = (oldTitle || '').trim();
+    const newClean = (newTitle || '').trim();
+    if (!oldClean || !newClean || oldClean === newClean) return;
+    const pattern = new RegExp(`@\\[${escapeRegExp(oldClean)}\\]`, 'gi');
+    const replacement = `@[${newClean}]`;
+    state.vaultItems.forEach(v => {
+      if (v.notes && pattern.test(v.notes)) {
+        pattern.lastIndex = 0;
+        v.notes = v.notes.replace(pattern, replacement);
+      }
+      if (Array.isArray(v.customFields)) {
+        v.customFields.forEach(cf => {
+          if (cf && !cf.isSecret && cf.value && pattern.test(cf.value)) {
+            pattern.lastIndex = 0;
+            cf.value = cf.value.replace(pattern, replacement);
+          }
+        });
+      }
+    });
+  }
+
+  function formatRichTextWithMentions(rawText, isShared = false) {
+    if (!rawText) return '';
+    const str = String(rawText);
+    const tokenRegex = /(@\[[^\]\n]+\]|https?:\/\/[^\s<]+)/g;
+    let out = '';
+    let lastIdx = 0;
+    let match;
+
+    while ((match = tokenRegex.exec(str)) !== null) {
+      if (match.index > lastIdx) {
+        out += escapeHtml(str.slice(lastIdx, match.index));
+      }
+      const token = match[0];
+      if (token.startsWith('@[')) {
+        const rawTitle = token.slice(2, -1).trim();
+        if (isShared) {
+          out += `<span class="mention-pill is-static"><i class="fa-solid fa-at"></i><span>${escapeHtml(rawTitle)}</span></span>`;
+        } else {
+          const target = findItemByMentionTitle(rawTitle);
+          if (target && !target.deleted) {
+            out += `<button type="button" class="mention-pill" data-mention-id="${escapeHtml(target.id)}" title="Open ${escapeHtml(target.title)}">${getIconHtml(target)}<span>${escapeHtml(target.title)}</span></button>`;
+          } else if (target && target.deleted) {
+            out += `<button type="button" class="mention-pill is-trashed" data-mention-id="${escapeHtml(target.id)}" title="In Trash: ${escapeHtml(target.title)}"><i class="fa-solid fa-trash-can"></i><span>${escapeHtml(target.title)}</span></button>`;
+          } else {
+            out += `<span class="mention-pill is-missing" title="Referenced item not found"><i class="fa-regular fa-circle-question"></i><span>${escapeHtml(rawTitle)}</span></span>`;
+          }
+        }
+      } else {
+        const safeUrl = escapeHtml(token);
+        out += `<span style="display:inline-block; margin:0.1rem 0;"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple); text-decoration:underline; vertical-align:middle;">${safeUrl}</a><button type="button" class="btn-icon btn-copy-inline-url" data-val="${safeUrl}" title="Copy Link" style="background:rgba(255,255,255,0.08); border:none; color:var(--text-muted); cursor:pointer; font-size:0.75rem; padding:0.15rem 0.35rem; border-radius:4px; margin-left:0.35rem; vertical-align:middle; transition:all 0.2s ease;"><i class="fa-regular fa-copy"></i></button></span>`;
+      }
+      lastIdx = tokenRegex.lastIndex;
+    }
+
+    if (lastIdx < str.length) {
+      out += escapeHtml(str.slice(lastIdx));
+    }
+    return out;
+  }
+
+  function formatCardNoteSnippet(rawText) {
+    if (!rawText) return '';
+    const str = String(rawText);
+    const regex = /@\[([^\]\n]+)\]/g;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = regex.exec(str)) !== null) {
+      if (m.index > lastIdx) out += escapeHtml(str.slice(lastIdx, m.index));
+      out += `<span class="card-mention-inline">@${escapeHtml(m[1].trim())}</span>`;
+      lastIdx = regex.lastIndex;
+    }
+    if (lastIdx < str.length) out += escapeHtml(str.slice(lastIdx));
+    return out;
+  }
+
+  async function generateItemPreviewHtml(item, options = {}) {
+    const isShared = !!options.isShared;
     let rowsHtml = '';
 
-    function createDetailRow(label, value, isSecret = false) {
+    function createDetailRow(label, value, isSecret = false, allowRichMentions = false) {
       if (!value) return '';
       const rowId = 'prev_val_' + Math.random().toString(36).substr(2, 6);
       const isMonospace = isSecret || label.toLowerCase().includes('pin');
+      const displayHtml = isSecret
+        ? '••••••••••••'
+        : (allowRichMentions ? formatRichTextWithMentions(value, isShared) : escapeHtml(value));
       return `
         <div class="preview-row">
           <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em; display:block; margin-bottom:0.15rem;">${escapeHtml(label)}</span>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
-            <span id="${rowId}" style="font-family:${isMonospace ? 'var(--font-mono)' : 'inherit'}; font-size:1.1rem; color:var(--text-light); word-break:break-all; overflow-wrap:anywhere; flex:1; min-width:0; padding-right:0.5rem;">${isSecret ? '••••••••••••' : escapeHtml(value)}</span>
+            <span id="${rowId}" style="font-family:${isMonospace ? 'var(--font-mono)' : 'inherit'}; font-size:1.1rem; color:var(--text-light); word-break:break-all; overflow-wrap:anywhere; flex:1; min-width:0; padding-right:0.5rem;">${displayHtml}</span>
             <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
               ${isSecret ? `
                 <button type="button" class="btn-icon btn-toggle-row-vis" data-target="${rowId}" data-real="${escapeHtml(value)}" title="Show/Hide" style="background:transparent; border:none; color:var(--text-muted);">
@@ -1679,13 +1839,7 @@
                 <i class="fa-regular fa-copy"></i>
               </button>
             </div>
-            <div style="font-family:inherit; font-size:1.05rem; color:var(--text-light); line-height:1.6; white-space:pre-wrap; word-break:break-all; overflow-wrap:anywhere;">${(function(t) {
-              const escaped = escapeHtml(t);
-              const urlRegex = /(https?:\/\/[^\s]+)/g;
-              return escaped.replace(urlRegex, function(url) {
-                return '<span style="display:inline-block; margin:0.1rem 0;"><a href="' + url + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple); text-decoration:underline; vertical-align:middle;">' + url + '</a><button type="button" class="btn-icon btn-copy-inline-url" data-val="' + url + '" title="Copy Link" style="background:rgba(255,255,255,0.08); border:none; color:var(--text-muted); cursor:pointer; font-size:0.75rem; padding:0.15rem 0.35rem; border-radius:4px; margin-left:0.35rem; vertical-align:middle; transition:all 0.2s ease;"><i class="fa-regular fa-copy"></i></button></span>';
-              });
-            })(item.notes)}</div>
+            <div style="font-family:inherit; font-size:1.05rem; color:var(--text-light); line-height:1.6; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${formatRichTextWithMentions(item.notes, isShared)}</div>
           </div>
         `;
       }
@@ -1728,8 +1882,70 @@
 
     if (item.customFields && Array.isArray(item.customFields) && item.customFields.length > 0) {
       item.customFields.forEach(cf => {
-        rowsHtml += createDetailRow(cf.label || 'Custom Field', cf.value, cf.isSecret);
+        rowsHtml += createDetailRow(cf.label || 'Custom Field', cf.value, cf.isSecret, !cf.isSecret);
       });
+    }
+
+    if (!isShared) {
+      const explicitLinked = Array.isArray(item.linkedIds)
+        ? item.linkedIds
+            .map(lid => state.vaultItems.find(v => String(v.id) === String(lid) && !v.deleted && v.id !== item.id))
+            .filter(Boolean)
+        : [];
+      const backlinks = getItemBacklinks(item);
+
+      if (explicitLinked.length > 0 || backlinks.length > 0) {
+        rowsHtml += `<div class="preview-relations-block">`;
+
+        if (explicitLinked.length > 0) {
+          rowsHtml += `
+            <div>
+              <div class="backlinks-header">
+                <i class="fa-solid fa-link" style="color:var(--accent-purple);"></i>
+                <span>Linked Items</span>
+                <span class="backlinks-count-pill">${explicitLinked.length}</span>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+                ${explicitLinked.map(li => `
+                  <button type="button" class="mention-pill" data-mention-id="${escapeHtml(li.id)}" title="Open ${escapeHtml(li.title)}">
+                    ${getIconHtml(li)}
+                    <span>${escapeHtml(li.title)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        if (backlinks.length > 0) {
+          rowsHtml += `
+            <div>
+              <div class="backlinks-header">
+                <i class="fa-solid fa-diagram-project" style="color:var(--accent-cyan);"></i>
+                <span>Linked in (Backlinks)</span>
+                <span class="backlinks-count-pill">${backlinks.length}</span>
+              </div>
+              <div class="backlinks-grid">
+                ${backlinks.map(bk => {
+                  const sub = bk.username || bk.email || getItemCategoryDisplayName(bk.type);
+                  return `
+                    <button type="button" class="backlink-card" data-mention-id="${escapeHtml(bk.id)}" title="Jump to ${escapeHtml(bk.title)}">
+                      <div class="backlink-icon">${getIconHtml(bk)}</div>
+                      <div class="backlink-info">
+                        <span class="backlink-title">${escapeHtml(bk.title)}</span>
+                        <span class="backlink-sub">${escapeHtml(getItemCategoryDisplayName(bk.type))}${sub && sub !== getItemCategoryDisplayName(bk.type) ? ' · ' + escapeHtml(sub) : ''}</span>
+                      </div>
+                      <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--text-dim); flex-shrink:0;"></i>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        rowsHtml += `</div>`;
+      }
     }
 
     if (item.tags && item.tags.length > 0) {
@@ -1786,6 +2002,17 @@
         wrapper.classList.toggle('flipped');
       });
     });
+
+    // @Mention & Backlink navigation
+    contentEl.querySelectorAll('[data-mention-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetId = btn.dataset.mentionId;
+        if (targetId) {
+          openPreviewModal(targetId, { pushHistory: true });
+        }
+      });
+    });
   }
 
   function getItemCategoryDisplayName(type) {
@@ -1804,10 +2031,74 @@
     return type;
   }
 
+  function renderPreviewBreadcrumbs(currentItem) {
+    const navEl = document.getElementById('preview-breadcrumbs');
+    if (!navEl) return;
+    if (!state.previewHistory || state.previewHistory.length === 0) {
+      navEl.classList.add('hidden');
+      navEl.innerHTML = '';
+      return;
+    }
+
+    let html = `
+      <button type="button" class="breadcrumb-btn" data-crumb-vault="true" title="Back to Vault">
+        <i class="fa-solid fa-vault"></i><span>Vault</span>
+      </button>
+    `;
+
+    state.previewHistory.forEach((crumb, idx) => {
+      html += `
+        <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+        <button type="button" class="breadcrumb-btn" data-crumb-index="${idx}" title="${escapeHtml(crumb.title)}">
+          <span>${escapeHtml(crumb.title)}</span>
+        </button>
+      `;
+    });
+
+    html += `
+      <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+      <span class="breadcrumb-current">${escapeHtml(currentItem.title)}</span>
+    `;
+
+    navEl.innerHTML = html;
+    navEl.classList.remove('hidden');
+
+    navEl.querySelector('[data-crumb-vault]')?.addEventListener('click', () => {
+      state.previewHistory = [];
+      state.currentPreviewId = null;
+      switchView(DOM.viewVault);
+    });
+
+    navEl.querySelectorAll('[data-crumb-index]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.crumbIndex, 10);
+        const target = state.previewHistory[idx];
+        if (!target) return;
+        state.previewHistory = state.previewHistory.slice(0, idx);
+        openPreviewModal(target.id, { fromBack: true });
+      });
+    });
+  }
+
   // --- PREVIEW LOGIC (Inline Detail View) ---
-  async function openPreviewModal(id) {
+  async function openPreviewModal(id, opts = {}) {
     const item = state.vaultItems.find(i => i.id === id);
     if (!item) return;
+
+    if (!opts.pushHistory && !opts.fromBack) {
+      state.previewHistory = [];
+    } else if (opts.pushHistory && state.currentPreviewId && state.currentPreviewId !== item.id) {
+      const prevItem = state.vaultItems.find(i => i.id === state.currentPreviewId);
+      if (prevItem) {
+        const existingIdx = state.previewHistory.findIndex(h => h.id === prevItem.id);
+        if (existingIdx !== -1) {
+          state.previewHistory = state.previewHistory.slice(0, existingIdx);
+        }
+        state.previewHistory.push({ id: prevItem.id, title: prevItem.title });
+        if (state.previewHistory.length > 6) state.previewHistory.shift();
+      }
+    }
+    state.currentPreviewId = item.id;
 
     const iconEl = document.getElementById('preview-icon');
     const titleEl = document.getElementById('preview-title');
@@ -1815,6 +2106,8 @@
     const contentEl = document.getElementById('preview-body-content');
     const editBtn = document.getElementById('btn-preview-edit');
     const backBtn = document.getElementById('btn-preview-back');
+
+    renderPreviewBreadcrumbs(item);
 
     let iconHtml = getIconHtml(item);
     if (iconEl) iconEl.innerHTML = iconHtml;
@@ -1842,11 +2135,19 @@
 
     if (backBtn) {
       backBtn.onclick = () => {
-        switchView(DOM.viewVault);
+        if (state.previewHistory && state.previewHistory.length > 0) {
+          const prev = state.previewHistory.pop();
+          openPreviewModal(prev.id, { fromBack: true });
+        } else {
+          state.currentPreviewId = null;
+          switchView(DOM.viewVault);
+        }
       };
     }
 
     switchView(DOM.viewPreview);
+    const scroller = document.querySelector('.content-scroll');
+    if (scroller) scroller.scrollTop = 0;
   }
 
 
@@ -2488,6 +2789,7 @@
 
 
     const isLoginOrCustom = (item.type === 'login' || !['card', 'bank', 'note'].includes(item.type));
+    const linkCount = getItemTotalLinksCount(item);
 
     card.innerHTML = `
       <div class="item-header">
@@ -2575,7 +2877,7 @@
 
       <div class="item-body" title="Click to View Details">
         ${item.type === 'note' && item.notes ? `
-          <div style="font-family:var(--font-mono); font-size:0.85rem; color:#f8fafc; line-height:1.5; white-space:pre-wrap; word-break:break-all; overflow-wrap:anywhere; max-height:85px; overflow:hidden; width:100%; flex: 1; min-width: 0;">${escapeHtml(item.notes)}</div>
+          <div style="font-family:var(--font-mono); font-size:0.85rem; color:#f8fafc; line-height:1.5; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere; max-height:85px; overflow:hidden; width:100%; flex: 1; min-width: 0;">${formatCardNoteSnippet(item.notes)}</div>
         ` : `
           <span class="item-pass-hidden" id="pass-text-${item.id}">${displayPass}</span>
           <div class="item-card-btns">
@@ -2601,7 +2903,10 @@
 
       <div class="item-footer">
         <span>Updated ${formatDate(item.updatedAt)}</span>
-        ${item.password ? `<span class="strength-text">${Generator.calculateStrength(item.password).text}</span>` : ''}
+        <div style="display:flex; align-items:center; gap:0.45rem;">
+          ${linkCount > 0 ? `<span class="card-link-count" title="${linkCount} linked item(s) / backlink(s)"><i class="fa-solid fa-link"></i> ${linkCount}</span>` : ''}
+          ${item.password ? `<span class="strength-text">${Generator.calculateStrength(item.password).text}</span>` : ''}
+        </div>
       </div>
     `;
 
@@ -2928,7 +3233,11 @@
           (cf.value && cf.value.toLowerCase().includes(q))
         )) ||
         (i.notes && i.notes.toLowerCase().includes(q)) ||
-        (i.tags && i.tags.some(t => t.toLowerCase().includes(q)))
+        (i.tags && i.tags.some(t => t.toLowerCase().includes(q))) ||
+        (Array.isArray(i.linkedIds) && i.linkedIds.some(lid => {
+          const tItem = state.vaultItems.find(v => String(v.id) === String(lid));
+          return tItem && tItem.title && tItem.title.toLowerCase().includes(q);
+        }))
       );
     }
 
@@ -4082,6 +4391,334 @@
     if (currentVal) select.value = currentVal;
   }
 
+  // --- EXPLICIT LINKED ITEMS PICKER & @MENTION AUTOCOMPLETE ---
+  function renderEditingLinkedChips() {
+    const container = document.getElementById('linked-items-chips');
+    if (!container) return;
+
+    const currentId = DOM.itemId ? DOM.itemId.value : '';
+    const validLinked = (state.editingLinkedIds || [])
+      .map(lid => state.vaultItems.find(v => String(v.id) === String(lid) && !v.deleted && v.id !== currentId))
+      .filter(Boolean);
+
+    state.editingLinkedIds = validLinked.map(v => v.id);
+
+    if (validLinked.length === 0) {
+      container.innerHTML = '<span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>';
+      return;
+    }
+
+    container.innerHTML = validLinked.map(v => `
+      <span class="linked-item-chip" data-linked-id="${escapeHtml(v.id)}">
+        ${getIconHtml(v)}
+        <span>${escapeHtml(v.title)}</span>
+        <button type="button" class="linked-chip-remove" data-remove-id="${escapeHtml(v.id)}" title="Unlink ${escapeHtml(v.title)}">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </span>
+    `).join('');
+
+    container.querySelectorAll('.linked-chip-remove').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const remId = btn.dataset.removeId;
+        state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(remId));
+        renderEditingLinkedChips();
+        const pop = document.getElementById('linked-item-popover');
+        if (pop && !pop.classList.contains('hidden')) {
+          const searchEl = document.getElementById('linked-item-search');
+          renderLinkedItemOptions(searchEl ? searchEl.value : '');
+        }
+      });
+    });
+  }
+
+  function renderLinkedItemOptions(query = '') {
+    const listEl = document.getElementById('linked-item-list');
+    if (!listEl) return;
+    const currentId = DOM.itemId ? DOM.itemId.value : '';
+    const q = query.trim().toLowerCase();
+
+    const candidates = (state.vaultItems || []).filter(v => {
+      if (!v || v.deleted || v.id === currentId) return false;
+      if (!q) return true;
+      const catName = getItemCategoryDisplayName(v.type).toLowerCase();
+      return (
+        (v.title && v.title.toLowerCase().includes(q)) ||
+        (v.username && v.username.toLowerCase().includes(q)) ||
+        catName.includes(q)
+      );
+    });
+
+    if (candidates.length === 0) {
+      listEl.innerHTML = '<div class="mention-empty-state">No matching vault items</div>';
+      return;
+    }
+
+    listEl.innerHTML = candidates.slice(0, 30).map(v => {
+      const isLinked = state.editingLinkedIds.some(id => String(id) === String(v.id));
+      const sub = v.username || v.email || getItemCategoryDisplayName(v.type);
+      return `
+        <button type="button" class="mention-suggestion-item ${isLinked ? 'active' : ''}" data-pick-id="${escapeHtml(v.id)}">
+          <div class="mention-suggestion-icon">${getIconHtml(v)}</div>
+          <div class="mention-suggestion-meta">
+            <span class="mention-suggestion-title">${escapeHtml(v.title)}</span>
+            <span class="mention-suggestion-sub">${escapeHtml(sub)}</span>
+          </div>
+          ${isLinked ? '<i class="fa-solid fa-check" style="color:var(--accent-cyan); font-size:0.78rem; flex-shrink:0;"></i>' : `<span class="mention-suggestion-cat">${escapeHtml(getItemCategoryDisplayName(v.type))}</span>`}
+        </button>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-pick-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pid = btn.dataset.pickId;
+        if (state.editingLinkedIds.some(id => String(id) === String(pid))) {
+          state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(pid));
+        } else {
+          state.editingLinkedIds.push(pid);
+        }
+        renderEditingLinkedChips();
+        const searchEl = document.getElementById('linked-item-search');
+        renderLinkedItemOptions(searchEl ? searchEl.value : '');
+      });
+    });
+  }
+
+  function positionLinkedItemPopover() {
+    const trigger = document.getElementById('btn-open-linked-item-picker');
+    const pop = document.getElementById('linked-item-popover');
+    if (!trigger || !pop) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+    const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+    const popW = Math.min(300, window.innerWidth - 24);
+
+    pop.style.position = 'fixed';
+    pop.style.width = `${popW}px`;
+    pop.style.right = 'auto';
+
+    let left = rect.right - popW;
+    if (left < 12) left = Math.max(12, rect.left);
+    if (left + popW > window.innerWidth - 12) left = Math.max(12, window.innerWidth - popW - 12);
+    pop.style.left = `${Math.round(left)}px`;
+
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const spaceAbove = Math.max(0, rect.top - topBound - 6);
+    const listEl = document.getElementById('linked-item-list');
+
+    if (spaceBelow >= 190 || spaceBelow >= spaceAbove) {
+      pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+      pop.style.bottom = 'auto';
+      const avail = Math.max(140, spaceBelow);
+      pop.style.maxHeight = `${Math.min(310, avail)}px`;
+      if (listEl) listEl.style.maxHeight = `${Math.max(76, Math.min(210, avail - 88))}px`;
+    } else {
+      pop.style.top = 'auto';
+      pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+      const avail = Math.max(140, spaceAbove);
+      pop.style.maxHeight = `${Math.min(310, avail)}px`;
+      if (listEl) listEl.style.maxHeight = `${Math.max(76, Math.min(210, avail - 88))}px`;
+    }
+  }
+
+  function closeLinkedItemPopover() {
+    const pop = document.getElementById('linked-item-popover');
+    if (pop) pop.classList.add('hidden');
+  }
+
+  let lastMentionEnterAt = 0;
+
+  let mentionState = {
+    inputEl: null,
+    startIdx: -1,
+    endIdx: -1,
+    results: [],
+    activeIdx: 0
+  };
+
+  function closeMentionAutocomplete() {
+    const pop = document.getElementById('mention-autocomplete-popover');
+    if (pop) {
+      pop.classList.add('hidden');
+      pop.innerHTML = '';
+    }
+    mentionState.inputEl = null;
+    mentionState.startIdx = -1;
+    mentionState.endIdx = -1;
+    mentionState.results = [];
+    mentionState.activeIdx = 0;
+  }
+
+  function insertSelectedMention(chosenItem) {
+    const el = mentionState.inputEl;
+    if (!el || !chosenItem || mentionState.startIdx < 0) return;
+
+    const val = el.value || '';
+    const before = val.slice(0, mentionState.startIdx);
+    const after = val.slice(mentionState.endIdx);
+    const inserted = `@[${chosenItem.title}] `;
+    el.value = before + inserted + after;
+
+    const newCaret = before.length + inserted.length;
+    el.focus({ preventScroll: true });
+    if (typeof el.setSelectionRange === 'function') {
+      el.setSelectionRange(newCaret, newCaret);
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    closeMentionAutocomplete();
+  }
+
+  function getCaretAnchorRect(el) {
+    const rect = el.getBoundingClientRect();
+    if (el.tagName.toLowerCase() !== 'textarea') {
+      return rect;
+    }
+    const selPos = el.selectionStart || 0;
+    const style = window.getComputedStyle(el);
+    const mirror = document.createElement('div');
+    mirror.style.cssText = `
+      position: fixed; visibility: hidden; white-space: pre-wrap; word-wrap: break-word;
+      overflow-wrap: break-word; top: ${rect.top}px; left: ${rect.left}px;
+      width: ${rect.width}px; font: ${style.font}; padding: ${style.padding};
+      border: ${style.border}; line-height: ${style.lineHeight}; box-sizing: border-box;
+    `;
+    mirror.textContent = el.value.slice(0, selPos);
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const mRect = marker.getBoundingClientRect();
+    const scrollTop = el.scrollTop || 0;
+    document.body.removeChild(mirror);
+
+    const caretTop = Math.max(rect.top, Math.min(rect.bottom - 18, mRect.top - scrollTop));
+    const lineH = parseFloat(style.lineHeight) || 20;
+    return {
+      left: Math.max(rect.left, Math.min(rect.right - 20, mRect.left)),
+      top: caretTop,
+      bottom: Math.min(rect.bottom, caretTop + lineH)
+    };
+  }
+
+  function positionMentionPopover(anchorRect) {
+    const pop = document.getElementById('mention-autocomplete-popover');
+    if (!pop || !anchorRect) return;
+
+    const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+    const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+    const popW = Math.min(310, window.innerWidth - 24);
+    pop.style.width = `${popW}px`;
+
+    let left = anchorRect.left;
+    if (left + popW > window.innerWidth - 12) left = Math.max(12, window.innerWidth - popW - 12);
+    if (left < 12) left = 12;
+    pop.style.left = `${Math.round(left)}px`;
+
+    const spaceBelow = Math.max(0, window.innerHeight - anchorRect.bottom - 12);
+    const spaceAbove = Math.max(0, anchorRect.top - topBound - 6);
+
+    if (spaceBelow >= 150 || spaceBelow >= spaceAbove) {
+      pop.style.top = `${Math.round(anchorRect.bottom + 6)}px`;
+      pop.style.bottom = 'auto';
+      pop.style.maxHeight = `${Math.max(110, Math.min(240, spaceBelow))}px`;
+    } else {
+      pop.style.top = 'auto';
+      pop.style.bottom = `${Math.round(window.innerHeight - anchorRect.top + 6)}px`;
+      pop.style.maxHeight = `${Math.max(110, Math.min(240, spaceAbove))}px`;
+    }
+  }
+
+  function renderMentionAutocomplete() {
+    const pop = document.getElementById('mention-autocomplete-popover');
+    if (!pop) return;
+
+    if (mentionState.results.length === 0) {
+      pop.innerHTML = `
+        <div class="mention-popover-title">Link Vault Item</div>
+        <div class="mention-empty-state">No matching vault items found</div>
+      `;
+    } else {
+      pop.innerHTML = `
+        <div class="mention-popover-title">Link Vault Item (↑↓ Enter)</div>
+        ${mentionState.results.map((item, idx) => {
+          const sub = item.username || item.email || getItemCategoryDisplayName(item.type);
+          return `
+            <button type="button" class="mention-suggestion-item ${idx === mentionState.activeIdx ? 'active' : ''}" data-mention-idx="${idx}">
+              <div class="mention-suggestion-icon">${getIconHtml(item)}</div>
+              <div class="mention-suggestion-meta">
+                <span class="mention-suggestion-title">${escapeHtml(item.title)}</span>
+                <span class="mention-suggestion-sub">${escapeHtml(sub)}</span>
+              </div>
+              <span class="mention-suggestion-cat">${escapeHtml(getItemCategoryDisplayName(item.type))}</span>
+            </button>
+          `;
+        }).join('')}
+      `;
+
+      pop.querySelectorAll('[data-mention-idx]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+        });
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = parseInt(btn.dataset.mentionIdx, 10);
+          const chosen = mentionState.results[idx];
+          if (chosen) insertSelectedMention(chosen);
+        });
+      });
+    }
+
+    pop.classList.remove('hidden');
+    if (mentionState.inputEl) {
+      positionMentionPopover(getCaretAnchorRect(mentionState.inputEl));
+    }
+  }
+
+  function handleMentionInputCheck(el) {
+    if (!el || (el.tagName.toLowerCase() === 'input' && el.type !== 'text')) {
+      closeMentionAutocomplete();
+      return;
+    }
+    const selStart = el.selectionStart;
+    if (typeof selStart !== 'number') {
+      closeMentionAutocomplete();
+      return;
+    }
+
+    const beforeCursor = (el.value || '').slice(0, selStart);
+    const match = beforeCursor.match(/(^|\s)@([^\[\]\n]{0,40})$/);
+    if (!match) {
+      closeMentionAutocomplete();
+      return;
+    }
+
+    const query = match[2].trim().toLowerCase();
+    const atStart = selStart - match[2].length - 1;
+    const currentId = DOM.itemId ? DOM.itemId.value : '';
+
+    const filtered = (state.vaultItems || []).filter(v => {
+      if (!v || v.deleted || v.id === currentId) return false;
+      if (!query) return true;
+      const catName = getItemCategoryDisplayName(v.type).toLowerCase();
+      return (
+        (v.title && v.title.toLowerCase().includes(query)) ||
+        (v.username && v.username.toLowerCase().includes(query)) ||
+        catName.includes(query)
+      );
+    }).slice(0, 8);
+
+    mentionState.inputEl = el;
+    mentionState.startIdx = atStart;
+    mentionState.endIdx = selStart;
+    mentionState.results = filtered;
+    mentionState.activeIdx = 0;
+    renderMentionAutocomplete();
+  }
+
   // --- ITEM CRUD & MODAL ---
   function openAddModal() {
     if (!DOM.viewItemEdit) return;
@@ -4100,6 +4737,10 @@
     if (DOM.itemIcon) DOM.itemIcon.value = '';
     setItemIconValue('', 'Auto');
     if (DOM.customFieldsContainer) DOM.customFieldsContainer.innerHTML = '';
+    state.editingLinkedIds = [];
+    renderEditingLinkedChips();
+    closeLinkedItemPopover();
+    closeMentionAutocomplete();
     switchCategoryFields(defaultType);
     if (DOM.itemStrengthBar) DOM.itemStrengthBar.className = 'strength-bar';
     renderInlineFormLabels([]);
@@ -4143,6 +4784,11 @@
       }
     }
 
+    state.editingLinkedIds = Array.isArray(item.linkedIds) ? [...item.linkedIds] : [];
+    renderEditingLinkedChips();
+    closeLinkedItemPopover();
+    closeMentionAutocomplete();
+
     switchCategoryFields(item.type || 'login');
     if (item.password) updateItemPasswordStrength(item.password);
     renderInlineFormLabels(item.tags || []);
@@ -4181,6 +4827,7 @@
 
   async function handleSaveItem(e) {
     if (e) e.preventDefault();
+    if (Date.now() - lastMentionEnterAt < 300) return;
     const id = DOM.itemId ? DOM.itemId.value : '';
     const type = DOM.itemType ? DOM.itemType.value : 'login';
     const title = DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '';
@@ -4234,6 +4881,7 @@
       tags: cleanTags,
       icon: DOM.itemIcon ? DOM.itemIcon.value.trim() : (id ? (state.vaultItems.find(i => i.id === id)?.icon || '') : ''),
       customFields: customFields,
+      linkedIds: Array.isArray(state.editingLinkedIds) ? Array.from(new Set(state.editingLinkedIds)) : [],
       favorite: id ? (state.vaultItems.find(i => i.id === id)?.favorite || false) : false,
       archived: id ? (state.vaultItems.find(i => i.id === id)?.archived || false) : false,
       deleted: id ? (state.vaultItems.find(i => i.id === id)?.deleted || false) : false,
@@ -4248,6 +4896,9 @@
       const idx = state.vaultItems.findIndex(i => i.id === id);
       if (idx !== -1) {
         const oldItem = state.vaultItems[idx];
+        if (oldItem.title && oldItem.title.trim() !== itemData.title) {
+          syncRenamedItemMentions(oldItem.title, itemData.title);
+        }
         if (oldItem.password !== itemData.password) {
           itemData.passwordUpdatedAt = Date.now();
           if (oldItem.password) {
@@ -4577,7 +5228,7 @@
     for (const key in item) {
       const val = item[key];
       if (val !== '' && val !== null && val !== undefined &&
-          key !== 'id' && key !== 'passwordHistory' && 
+          key !== 'id' && key !== 'passwordHistory' && key !== 'linkedIds' &&
           key !== 'favorite' && key !== 'deleted' && key !== 'archived' && 
           key !== 'orderIndex' && key !== 'createdAt' && key !== 'passwordUpdatedAt') {
         if (Array.isArray(val) && val.length === 0) continue;
@@ -5060,7 +5711,113 @@
         const itemPopover = document.getElementById('item-icon-popover');
         if (itemPopover) itemPopover.classList.add('hidden');
       }
+      if (!e.target.closest('#btn-open-linked-item-picker') && !e.target.closest('#linked-item-popover')) {
+        closeLinkedItemPopover();
+      }
+      if (!e.target.closest('#mention-autocomplete-popover') &&
+          e.target !== DOM.itemNotes &&
+          !e.target.classList?.contains('cf-value')) {
+        closeMentionAutocomplete();
+      }
     });
+
+    // Linked Items (@Mention picker) bindings
+    const btnOpenLinkedPicker = document.getElementById('btn-open-linked-item-picker');
+    const linkedPopover = document.getElementById('linked-item-popover');
+    const linkedSearch = document.getElementById('linked-item-search');
+    const btnCloseLinkedPop = document.getElementById('btn-close-linked-popover');
+
+    if (btnOpenLinkedPicker && linkedPopover) {
+      btnOpenLinkedPicker.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = linkedPopover.classList.toggle('hidden');
+        if (!isHidden) {
+          renderLinkedItemOptions('');
+          positionLinkedItemPopover();
+          if (linkedSearch) {
+            linkedSearch.value = '';
+            setTimeout(() => linkedSearch.focus({ preventScroll: true }), 50);
+          }
+        }
+      });
+    }
+    if (linkedPopover) linkedPopover.addEventListener('click', (e) => e.stopPropagation());
+    if (btnCloseLinkedPop) btnCloseLinkedPop.addEventListener('click', closeLinkedItemPopover);
+    if (linkedSearch) {
+      linkedSearch.addEventListener('input', (e) => renderLinkedItemOptions(e.target.value));
+    }
+
+    // Floating @Mention Autocomplete bindings (Notes & non-secret Custom Fields)
+    const handleMentionKeydown = (e) => {
+      const pop = document.getElementById('mention-autocomplete-popover');
+      if (!pop || pop.classList.contains('hidden')) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (mentionState.results.length > 0) {
+          mentionState.activeIdx = (mentionState.activeIdx + 1) % mentionState.results.length;
+          renderMentionAutocomplete();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (mentionState.results.length > 0) {
+          mentionState.activeIdx = (mentionState.activeIdx - 1 + mentionState.results.length) % mentionState.results.length;
+          renderMentionAutocomplete();
+        }
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        if (mentionState.results.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          lastMentionEnterAt = Date.now();
+          const chosen = mentionState.results[mentionState.activeIdx] || mentionState.results[0];
+          if (chosen) insertSelectedMention(chosen);
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMentionAutocomplete();
+      }
+    };
+
+    if (DOM.itemNotes) {
+      DOM.itemNotes.addEventListener('input', () => handleMentionInputCheck(DOM.itemNotes));
+      DOM.itemNotes.addEventListener('click', () => handleMentionInputCheck(DOM.itemNotes));
+      DOM.itemNotes.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (document.activeElement !== DOM.itemNotes) closeMentionAutocomplete();
+        }, 160);
+      });
+      DOM.itemNotes.addEventListener('keydown', handleMentionKeydown, true);
+    }
+
+    if (DOM.customFieldsContainer) {
+      DOM.customFieldsContainer.addEventListener('input', (e) => {
+        if (e.target.classList?.contains('cf-value')) handleMentionInputCheck(e.target);
+      });
+      DOM.customFieldsContainer.addEventListener('click', (e) => {
+        if (e.target.classList?.contains('cf-value')) handleMentionInputCheck(e.target);
+      });
+      DOM.customFieldsContainer.addEventListener('keydown', (e) => {
+        if (e.target.classList?.contains('cf-value')) handleMentionKeydown(e);
+      }, true);
+      DOM.customFieldsContainer.addEventListener('focusout', (e) => {
+        if (!e.target.classList?.contains('cf-value')) return;
+        const targetEl = e.target;
+        setTimeout(() => {
+          if (document.activeElement !== targetEl) closeMentionAutocomplete();
+        }, 160);
+      });
+    }
+
+    const itemEditBody = document.querySelector('#view-item-edit .item-edit-body');
+    if (itemEditBody) {
+      itemEditBody.addEventListener('scroll', () => {
+        closeMentionAutocomplete();
+        closeLinkedItemPopover();
+      }, { passive: true });
+    }
 
     const btnCloseMoveModal = document.getElementById('btn-close-move-modal');
     if (btnCloseMoveModal) btnCloseMoveModal.addEventListener('click', closeMoveModal);
@@ -5369,6 +6126,8 @@
       document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       const itemPop = document.getElementById('item-icon-popover');
       if (itemPop) itemPop.classList.add('hidden');
+      closeLinkedItemPopover();
+      closeMentionAutocomplete();
       closeInlineCreateCategoryPanel();
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
@@ -5575,6 +6334,8 @@
       if (bulkMoveFlyout) bulkMoveFlyout.classList.add('hidden');
       const itemIconPop = document.getElementById('item-icon-popover');
       if (itemIconPop) itemIconPop.classList.add('hidden');
+      closeLinkedItemPopover();
+      closeMentionAutocomplete();
       document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
         w.classList.remove('open');
         const m = w.querySelector('.custom-select-menu');
@@ -5875,7 +6636,7 @@
           <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; margin-top:0.25rem;">${escapeHtml(item.type || 'login')}</div>
         </div>`;
         
-        html += await generateItemPreviewHtml(item);
+        html += await generateItemPreviewHtml(item, { isShared: true });
 
         const contentEl = document.getElementById('shared-credential-content');
         if (contentEl) {
