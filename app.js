@@ -528,7 +528,7 @@
     dangerWipeInput: document.getElementById('danger-wipe-confirm-input'),
     btnDangerWipe: document.getElementById('btn-danger-wipe'),
 
-    // Modal Item
+    // Modal Item / Notion Page Canvas
     viewPreview: document.getElementById('view-preview'),
     viewItemEdit: document.getElementById('view-item-edit'),
     modalItemTitle: document.getElementById('modal-item-title'),
@@ -536,28 +536,17 @@
     itemId: document.getElementById('item-id'),
     itemType: document.getElementById('item-type'),
     itemTitleInput: document.getElementById('item-title-input'),
-    itemUsername: document.getElementById('item-username'),
-    itemEmail: document.getElementById('item-email'),
-    itemMobile: document.getElementById('item-mobile'),
-    itemPassword: document.getElementById('item-password'),
-    itemTotp: document.getElementById('item-totp'),
-    itemUrl: document.getElementById('item-url'),
-    itemBackupCodes: document.getElementById('item-backup-codes'),
-    itemCardholder: document.getElementById('item-cardholder'),
-    itemCardnumber: document.getElementById('item-cardnumber'),
-    itemExp: document.getElementById('item-exp'),
-    itemCvv: document.getElementById('item-cvv'),
-    itemBankname: document.getElementById('item-bankname'),
-    itemAccountno: document.getElementById('item-accountno'),
-    itemIfsc: document.getElementById('item-ifsc'),
-    itemPin: document.getElementById('item-pin'),
-    itemNotes: document.getElementById('item-notes'),
     itemTags: document.getElementById('item-tags'),
     itemIcon: document.getElementById('item-icon'),
-    customFieldsContainer: document.getElementById('custom-fields-container'),
-    btnAddCustomField: document.getElementById('btn-add-custom-field'),
-    btnModalGen: document.getElementById('btn-modal-gen'),
-    itemStrengthBar: document.getElementById('item-strength-bar'),
+    itemCover: document.getElementById('item-cover'),
+    itemFontStyle: document.getElementById('item-font-style'),
+    itemSmallText: document.getElementById('item-small-text'),
+    itemFullWidth: document.getElementById('item-full-width'),
+    notionBlocksEditor: document.getElementById('notion-blocks-editor'),
+    notionPropertiesList: document.getElementById('notion-properties-list'),
+    notionStarterTemplates: document.getElementById('notion-starter-templates'),
+    btnViewTable: document.getElementById('btn-view-table'),
+    sidebarFavoritesTree: document.getElementById('sidebar-favorites-tree'),
 
     // Toast
     toastContainer: document.getElementById('toast-container'),
@@ -567,49 +556,6 @@
     btnAddCategory: document.getElementById('btn-add-category'),
     sidebarCustomCategoriesContainer: document.getElementById('sidebar-custom-categories-container')
   };
-
-  // --- Custom Fields Logic ---
-  function createCustomFieldRow(label = '', value = '', isSecret = false) {
-    const div = document.createElement('div');
-    div.className = 'custom-field-row';
-    div.innerHTML = `
-      <input type="text" class="cf-label" placeholder="Field Name (e.g. PIN)" value="${escapeHtml(label)}">
-      <input type="${isSecret ? 'password' : 'text'}" class="cf-value" placeholder="Value" value="${escapeHtml(value)}">
-      <div class="cf-controls">
-        <label class="cf-secret-toggle" title="Hide value">
-          <input type="checkbox" class="cf-secret" ${isSecret ? 'checked' : ''}> Secret
-        </label>
-        <button type="button" class="btn-icon text-danger remove-cf" title="Remove Field">
-          <i class="fa-solid fa-trash"></i>
-        </button>
-      </div>
-    `;
-    return div;
-  }
-
-  if (DOM.btnAddCustomField) {
-    DOM.btnAddCustomField.addEventListener('click', () => {
-      if (DOM.customFieldsContainer) {
-        DOM.customFieldsContainer.appendChild(createCustomFieldRow());
-      }
-    });
-  }
-
-  if (DOM.customFieldsContainer) {
-    DOM.customFieldsContainer.addEventListener('click', (e) => {
-      const removeBtn = e.target.closest('.remove-cf');
-      if (removeBtn) {
-        removeBtn.closest('.custom-field-row').remove();
-      }
-    });
-    DOM.customFieldsContainer.addEventListener('change', (e) => {
-      if (e.target.classList.contains('cf-secret')) {
-        const row = e.target.closest('.custom-field-row');
-        const valInput = row.querySelector('.cf-value');
-        valInput.type = e.target.checked ? 'password' : 'text';
-      }
-    });
-  }
 
   // --- MOBILE DRAWER HANDLERS ---
   function openMobileMenu() {
@@ -1010,6 +956,9 @@
     }
     if (!Array.isArray(copy.customFields)) copy.customFields = [];
     if (!Array.isArray(copy.linkedIds)) copy.linkedIds = [];
+    if (Array.isArray(copy.blocks)) {
+      copy.blocks = copy.blocks.map(b => (b && typeof b === 'object' ? { ...b } : b));
+    }
     return copy;
   }
 
@@ -1784,15 +1733,19 @@
   function getIconHtml(item) {
     if (!item) return '<i class="fa-solid fa-globe"></i>';
 
-    // 1. If item has custom chosen icon, use it with authentic official brand color
+    // 1. If item has custom chosen icon (emoji: or FontAwesome class), render cleanly
     if (item.icon) {
+      if (String(item.icon).startsWith('emoji:')) {
+        const em = String(item.icon).slice(6);
+        return `<span class="notion-emoji-icon">${escapeHtml(em)}</span>`;
+      }
       return `<i class="${formatIconClass(item.icon)}" style="${getBrandColorStyle(item.icon)}"></i>`;
     }
 
     // 2. Fallback based on item.type
     if (item.type === 'card') return '<i class="fa-regular fa-credit-card" style="color:var(--accent-purple);"></i>';
     if (item.type === 'bank') return '<i class="fa-solid fa-building-columns" style="color:var(--accent-purple);"></i>';
-    if (item.type === 'note') return '<i class="fa-regular fa-note-sticky" style="color:var(--accent-purple);"></i>';
+    if (item.type === 'note') return '<i class="fa-regular fa-file-lines" style="color:var(--accent-purple);"></i>';
     
     if (state.customCategories) {
       const cat = state.customCategories.find(c => c.id === item.type);
@@ -1834,6 +1787,13 @@
       }
     };
     scanText(item.notes);
+    if (Array.isArray(item.blocks)) {
+      item.blocks.forEach(b => {
+        if (!b || b.type === 'secret' || b.type === 'password' || b.type === 'totp') return;
+        if (b.text) scanText(b.text);
+        if (b.body) scanText(b.body);
+      });
+    }
     if (Array.isArray(item.customFields)) {
       item.customFields.forEach(cf => {
         if (cf && !cf.isSecret && cf.value) scanText(cf.value);
@@ -1900,6 +1860,18 @@
       if (v.notes && pattern.test(v.notes)) {
         pattern.lastIndex = 0;
         v.notes = v.notes.replace(pattern, replacement);
+      }
+      if (Array.isArray(v.blocks)) {
+        v.blocks.forEach(b => {
+          if (b && b.text && pattern.test(b.text)) {
+            pattern.lastIndex = 0;
+            b.text = b.text.replace(pattern, replacement);
+          }
+          if (b && b.body && pattern.test(b.body)) {
+            pattern.lastIndex = 0;
+            b.body = b.body.replace(pattern, replacement);
+          }
+        });
       }
       if (Array.isArray(v.customFields)) {
         v.customFields.forEach(cf => {
@@ -1999,60 +1971,10 @@
       `;
     }
 
-    const isCard = (item.type === 'card');
-    const isBank = (item.type === 'bank');
-    const isNote = (item.type === 'note');
-    const isLoginOrCustom = (!isCard && !isBank && !isNote);
+    const isCard = (item.type === 'card' || !!(item.cardnumber && String(item.cardnumber).trim()));
+    const hasBlocks = Array.isArray(item.blocks) && item.blocks.length > 0;
 
-    if (isLoginOrCustom) {
-      if (item.username || (!item.username && !item.email)) rowsHtml += createDetailRow('Username', item.username || '');
-      if (item.email) rowsHtml += createDetailRow('Email', item.email);
-      if (item.mobile) rowsHtml += createDetailRow('Mobile Number', item.mobile);
-      if (item.password) rowsHtml += createDetailRow('Password', item.password, true);
-      
-      if (item.totp) {
-        const totpData = await TOTPEngine.generateTOTP(item.totp);
-        const codeDisplay = totpData ? totpData.code : '------';
-        const rawCode = totpData ? totpData.rawCode : '';
-        const secLeft = totpData ? totpData.secondsLeft : 30;
-
-        rowsHtml += `
-          <div data-totp-secret="${escapeHtml(item.totp)}" class="preview-row">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.15rem;">
-              <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em;">
-                LIVE 2FA <span class="totp-sec-countdown" style="font-weight:400; text-transform:none;">(${secLeft}s)</span>
-              </span>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
-              <span class="totp-code-display" style="font-family:var(--font-mono); font-size:1.25rem; color:var(--text-light); font-weight:600; letter-spacing:0.15em; word-break:break-all;">${codeDisplay}</span>
-              <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
-                <button type="button" class="btn-icon btn-copy-totp-val" data-val="${rawCode}" title="Copy 2FA Code" style="background:transparent; border:none; color:var(--text-muted);">
-                  <i class="fa-regular fa-copy"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      rowsHtml += createDetailRow('Website URL', item.url);
-      
-      if (item.backupCodes) {
-        rowsHtml += `
-          <div class="preview-row">
-            <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em; display:block; margin-bottom:0.15rem;">BACKUP CODES</span>
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:0.5rem;">
-              <span style="font-family:var(--font-mono); font-size:1rem; color:var(--text-light); white-space:pre-wrap; word-break:break-all; line-height:1.5;">${escapeHtml(item.backupCodes)}</span>
-              <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
-                <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(item.backupCodes)}" title="Copy All Codes" style="background:transparent; border:none; color:var(--text-muted);">
-                  <i class="fa-regular fa-copy"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-    } else if (item.type === 'card') {
+    if (isCard) {
       let rawNum = (item.cardnumber || '').replace(/\s+/g, '');
       let displayNum = rawNum.replace(/(.{4})/g, '$1 ').trim();
       if (!displayNum) displayNum = '•••• •••• •••• ••••';
@@ -2093,32 +2015,80 @@
           <div style="position:absolute; inset:0; z-index:10; background:transparent;"></div>
         </div>
       `;
-      
-      rowsHtml += createDetailRow('Cardholder Name', item.cardholder);
-      rowsHtml += createDetailRow('Card Number', item.cardnumber);
-      rowsHtml += createDetailRow('Expiry Date', item.exp);
-      rowsHtml += createDetailRow('CVV Security Code', item.cvv, true);
-    } else if (item.type === 'bank') {
-      rowsHtml += createDetailRow('Bank Name', item.bankname);
-      rowsHtml += createDetailRow('Account Number', item.accountno);
-      rowsHtml += createDetailRow('IFSC / Routing Code', item.ifsc);
-      rowsHtml += createDetailRow('ATM / UPI PIN', item.pin, true);
-    } else if (item.type === 'note') {
-      if (item.notes) {
-        rowsHtml += `
-          <div class="preview-row">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.25rem;">
-              <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em;">
-                SECURE NOTE
-              </span>
-              <button type="button" class="btn-icon btn-copy-row-val preview-actions" data-val="${escapeHtml(item.notes)}" title="Copy Note Content" style="background:transparent; border:none; color:var(--text-muted);">
+    }
+
+    if (item.username) rowsHtml += createDetailRow('Username', item.username);
+    if (item.email) rowsHtml += createDetailRow('Email', item.email);
+    if (item.mobile) rowsHtml += createDetailRow('Mobile Number', item.mobile);
+    if (item.password) rowsHtml += createDetailRow('Password', item.password, true);
+
+    if (item.totp) {
+      const totpData = await TOTPEngine.generateTOTP(item.totp);
+      const codeDisplay = totpData ? totpData.code : '------';
+      const rawCode = totpData ? totpData.rawCode : '';
+      const secLeft = totpData ? totpData.secondsLeft : 30;
+
+      rowsHtml += `
+        <div data-totp-secret="${escapeHtml(item.totp)}" class="preview-row">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.15rem;">
+            <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em;">
+              LIVE 2FA <span class="totp-sec-countdown" style="font-weight:400; text-transform:none;">(${secLeft}s)</span>
+            </span>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+            <span class="totp-code-display" style="font-family:var(--font-mono); font-size:1.25rem; color:var(--text-light); font-weight:600; letter-spacing:0.15em; word-break:break-all;">${codeDisplay}</span>
+            <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
+              <button type="button" class="btn-icon btn-copy-totp-val" data-val="${rawCode}" title="Copy 2FA Code" style="background:transparent; border:none; color:var(--text-muted);">
                 <i class="fa-regular fa-copy"></i>
               </button>
             </div>
-            <div style="font-family:inherit; font-size:1.05rem; color:var(--text-light); line-height:1.6; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${formatRichTextWithMentions(item.notes, isShared)}</div>
           </div>
-        `;
-      }
+        </div>
+      `;
+    }
+
+    if (item.url) rowsHtml += createDetailRow('Website URL', item.url);
+
+    if (item.backupCodes) {
+      rowsHtml += `
+        <div class="preview-row">
+          <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em; display:block; margin-bottom:0.15rem;">BACKUP CODES</span>
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:0.5rem;">
+            <span style="font-family:var(--font-mono); font-size:1rem; color:var(--text-light); white-space:pre-wrap; word-break:break-all; line-height:1.5;">${escapeHtml(item.backupCodes)}</span>
+            <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
+              <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(item.backupCodes)}" title="Copy All Codes" style="background:transparent; border:none; color:var(--text-muted);">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (item.cardholder) rowsHtml += createDetailRow('Cardholder Name', item.cardholder);
+    if (item.cardnumber) rowsHtml += createDetailRow('Card Number', item.cardnumber);
+    if (item.exp) rowsHtml += createDetailRow('Expiry Date', item.exp);
+    if (item.cvv) rowsHtml += createDetailRow('CVV Security Code', item.cvv, true);
+
+    if (item.bankname) rowsHtml += createDetailRow('Bank Name', item.bankname);
+    if (item.accountno) rowsHtml += createDetailRow('Account Number', item.accountno);
+    if (item.ifsc) rowsHtml += createDetailRow('IFSC / Routing Code', item.ifsc);
+    if (item.pin) rowsHtml += createDetailRow('ATM / UPI PIN', item.pin, true);
+
+    if (!hasBlocks && item.type === 'note' && item.notes) {
+      rowsHtml += `
+        <div class="preview-row">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.25rem;">
+            <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em;">
+              SECURE NOTE
+            </span>
+            <button type="button" class="btn-icon btn-copy-row-val preview-actions" data-val="${escapeHtml(item.notes)}" title="Copy Note Content" style="background:transparent; border:none; color:var(--text-muted);">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
+          <div style="font-family:inherit; font-size:1.05rem; color:var(--text-light); line-height:1.6; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;">${formatRichTextWithMentions(item.notes, isShared)}</div>
+        </div>
+      `;
     }
 
     if (item.passwordHistory && item.passwordHistory.length > 0) {
@@ -2145,7 +2115,7 @@
       const accordionId = 'hist_acc_' + Math.random().toString(36).substr(2, 6);
       rowsHtml += `
         <div class="preview-row" style="margin-top:0.75rem;">
-          <button type="button" onclick="const b = document.getElementById('${accordionId}'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; const i = this.querySelector('i.chevron'); i.style.transform = b.style.display === 'none' ? 'rotate(0deg)' : 'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:0.6rem 0.75rem; border-radius:var(--radius-md); color:var(--text-light); font-size:0.8rem; font-weight:500; cursor:pointer; transition:all 0.2s ease;">
+          <button type="button" class="btn-toggle-pass-history" data-hist-target="${accordionId}" style="width:100%; display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:0.6rem 0.75rem; border-radius:var(--radius-md); color:var(--text-light); font-size:0.8rem; font-weight:500; cursor:pointer; transition:all 0.2s ease;">
             <span><i class="fa-solid fa-clock-rotate-left" style="margin-right:0.4rem; color:var(--text-muted);"></i> View Password History (${item.passwordHistory.length})</span>
             <i class="fa-solid fa-chevron-down chevron" style="color:var(--text-muted); transition:transform 0.2s ease;"></i>
           </button>
@@ -2160,6 +2130,16 @@
       item.customFields.forEach(cf => {
         rowsHtml += createDetailRow(cf.label || 'Custom Field', cf.value, cf.isSecret, !cf.isSecret);
       });
+    }
+
+    // Render Notion Rich Blocks (if present on page; also fallback note above if non-note type had notes without blocks)
+    if (Array.isArray(item.blocks) && item.blocks.length > 0) {
+      const blocksHtml = await renderNotionBlocksPreviewHtml(item, isShared);
+      if (blocksHtml) {
+        rowsHtml += `<div class="notion-preview-blocks" data-item-id="${escapeHtml(item.id || '')}">${blocksHtml}</div>`;
+      }
+    } else if (item.type !== 'note' && item.notes) {
+      rowsHtml += createDetailRow('Notes', item.notes, false, true);
     }
 
     if (!isShared) {
@@ -2289,6 +2269,186 @@
         }
       });
     });
+
+    // Password history accordion toggle (CSP-safe)
+    contentEl.querySelectorAll('.btn-toggle-pass-history').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const b = document.getElementById(btn.dataset.histTarget);
+        if (!b) return;
+        const isClosed = b.style.display === 'none';
+        b.style.display = isClosed ? 'block' : 'none';
+        const chev = btn.querySelector('i.chevron');
+        if (chev) chev.style.transform = isClosed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+    });
+
+    // Live interactive To-do checkboxes inside Notion Preview
+    contentEl.querySelectorAll('.notion-preview-todo-chk').forEach(chk => {
+      chk.addEventListener('change', async () => {
+        const itemId = chk.dataset.itemId;
+        const blkIdx = parseInt(chk.dataset.blkIdx, 10);
+        const item = state.vaultItems.find(i => String(i.id) === String(itemId));
+        if (!item || !Array.isArray(item.blocks) || !item.blocks[blkIdx]) return;
+        item.blocks[blkIdx].checked = chk.checked;
+        item.updatedAt = Date.now();
+        const row = chk.closest('.notion-preview-todo');
+        if (row) row.classList.toggle('notion-todo-done', chk.checked);
+        await saveVaultToGitHub();
+      });
+    });
+  }
+
+  async function renderNotionBlocksPreviewHtml(item, isShared = false) {
+    const blocks = Array.isArray(item?.blocks) ? item.blocks : [];
+    if (blocks.length === 0) return '';
+    let numCounter = 0;
+    const parts = [];
+
+    for (let idx = 0; idx < blocks.length; idx++) {
+      const b = blocks[idx];
+      if (!b || typeof b !== 'object') continue;
+      if (b.type === 'numbered') numCounter += 1;
+      else numCounter = 0;
+
+      const colorCls = (b.color && b.color !== 'default') ? `notion-color-${escapeHtml(b.color)}` : '';
+
+      if (b.type === 'divider') {
+        parts.push('<div class="notion-blk-divider-wrap"><div class="notion-blk-divider-line"></div></div>');
+        continue;
+      }
+      if (b.type === 'h1') {
+        if (b.text) parts.push(`<h1 class="notion-preview-h1 ${colorCls}">${formatRichTextWithMentions(b.text, isShared)}</h1>`);
+        continue;
+      }
+      if (b.type === 'h2') {
+        if (b.text) parts.push(`<h2 class="notion-preview-h2 ${colorCls}">${formatRichTextWithMentions(b.text, isShared)}</h2>`);
+        continue;
+      }
+      if (b.type === 'h3') {
+        if (b.text) parts.push(`<h3 class="notion-preview-h3 ${colorCls}">${formatRichTextWithMentions(b.text, isShared)}</h3>`);
+        continue;
+      }
+      if (b.type === 'todo') {
+        parts.push(`
+          <div class="notion-preview-todo ${b.checked ? 'notion-todo-done' : ''} ${colorCls}">
+            ${isShared ? `<span style="font-size:0.95rem;">${b.checked ? '☑' : '☐'}</span>` : `<input type="checkbox" class="notion-todo-checkbox notion-preview-todo-chk" data-item-id="${escapeHtml(item.id)}" data-blk-idx="${idx}" ${b.checked ? 'checked' : ''}>`}
+            <span class="notion-preview-todo-text">${formatRichTextWithMentions(b.text || '', isShared)}</span>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'bullet') {
+        parts.push(`
+          <div class="notion-blk-list-wrap ${colorCls}">
+            <span class="notion-list-marker">•</span>
+            <div class="notion-preview-p" style="flex:1;">${formatRichTextWithMentions(b.text || '', isShared)}</div>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'numbered') {
+        parts.push(`
+          <div class="notion-blk-list-wrap ${colorCls}">
+            <span class="notion-list-marker">${numCounter}.</span>
+            <div class="notion-preview-p" style="flex:1;">${formatRichTextWithMentions(b.text || '', isShared)}</div>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'toggle') {
+        parts.push(`
+          <div class="notion-preview-toggle ${colorCls}">
+            <details ${b.open ? 'open' : ''}>
+              <summary><i class="fa-solid fa-caret-right" style="color:var(--text-dim);"></i><span>${formatRichTextWithMentions(b.text || 'Toggle', isShared)}</span></summary>
+              <div class="notion-preview-toggle-inner">${formatRichTextWithMentions(b.body || '', isShared)}</div>
+            </details>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'quote') {
+        parts.push(`<blockquote class="notion-preview-quote ${colorCls}">${formatRichTextWithMentions(b.text || '', isShared)}</blockquote>`);
+        continue;
+      }
+      if (b.type === 'callout') {
+        parts.push(`
+          <div class="notion-preview-callout ${colorCls}">
+            <span style="font-size:1.15rem; flex-shrink:0;">${escapeHtml(b.icon || '💡')}</span>
+            <div style="flex:1; white-space:pre-wrap; word-break:break-word;">${formatRichTextWithMentions(b.text || '', isShared)}</div>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'code' || b.type === 'recovery') {
+        const langLabel = b.type === 'recovery' ? 'recovery codes' : (b.lang || 'plain');
+        parts.push(`
+          <div class="notion-blk-code-wrap">
+            <div class="notion-code-head">
+              <span class="notion-code-lang">${escapeHtml(langLabel)}</span>
+              <button type="button" class="notion-code-copy-btn btn-copy-row-val" data-val="${escapeHtml(b.text || '')}">
+                <i class="fa-regular fa-copy"></i> Copy
+              </button>
+            </div>
+            <pre style="margin:0; padding:0.75rem; font-family:var(--font-mono); font-size:0.86rem; color:#e2e8f0; white-space:pre-wrap; word-break:break-word; overflow-x:auto;">${escapeHtml(b.text || '')}</pre>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'bookmark') {
+        const rawUrl = (b.url || b.text || '').trim();
+        const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : (rawUrl ? `https://${rawUrl}` : '');
+        if (safeUrl) {
+          parts.push(`
+            <div class="notion-blk-bookmark-wrap ${colorCls}">
+              <i class="fa-solid fa-bookmark" style="color:var(--accent-cyan);"></i>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="flex:1; min-width:0; color:var(--accent-purple); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(b.text || safeUrl)}</a>
+              <button type="button" class="notion-prop-act-btn btn-copy-row-val" data-val="${escapeHtml(safeUrl)}" title="Copy URL"><i class="fa-regular fa-copy"></i></button>
+            </div>
+          `);
+        }
+        continue;
+      }
+      if (b.type === 'table' && Array.isArray(b.rows)) {
+        const tableRows = b.rows.map((r, rIdx) => `<tr>${(Array.isArray(r) ? r : []).map(cell => `<${rIdx === 0 ? 'th' : 'td'} style="padding:0.45rem 0.65rem; border:1px solid rgba(255,255,255,0.09); font-size:0.85rem; text-align:left;">${formatRichTextWithMentions(String(cell || ''), isShared)}</${rIdx === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('');
+        parts.push(`<div class="notion-blk-table-wrap"><table class="notion-block-table">${tableRows}</table></div>`);
+        continue;
+      }
+      if (b.type === 'password' || b.type === 'secret') {
+        const secretId = 'blk_sec_' + Math.random().toString(36).substr(2, 6);
+        parts.push(`
+          <div class="preview-row">
+            <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.7; text-transform:uppercase; font-weight:600; letter-spacing:0.05em; display:block; margin-bottom:0.15rem;">${escapeHtml(b.label || (b.type === 'password' ? 'Password' : 'Secret'))}</span>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+              <span id="${secretId}" style="font-family:var(--font-mono); font-size:1.05rem; color:var(--text-light); word-break:break-all;">••••••••••••</span>
+              <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
+                <button type="button" class="btn-icon btn-toggle-row-vis" data-target="${secretId}" data-real="${escapeHtml(b.text || '')}" title="Show/Hide" style="background:transparent; border:none; color:var(--text-muted);"><i class="fa-regular fa-eye"></i></button>
+                <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(b.text || '')}" title="Copy" style="background:transparent; border:none; color:var(--text-muted);"><i class="fa-regular fa-copy"></i></button>
+              </div>
+            </div>
+          </div>
+        `);
+        continue;
+      }
+      if (b.type === 'totp' && b.text) {
+        const td = await TOTPEngine.generateTOTP(b.text);
+        parts.push(`
+          <div data-totp-secret="${escapeHtml(b.text)}" class="preview-row">
+            <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.7; text-transform:uppercase; font-weight:600; letter-spacing:0.05em;">
+              ${escapeHtml(b.label || 'LIVE 2FA')} <span class="totp-sec-countdown">(${td ? td.secondsLeft : 30}s)</span>
+            </span>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-top:0.15rem;">
+              <span class="totp-code-display" style="font-family:var(--font-mono); font-size:1.2rem; color:var(--text-light); font-weight:600; letter-spacing:0.15em;">${td ? td.code : '------'}</span>
+              <button type="button" class="btn-icon btn-copy-totp-val" data-val="${td ? td.rawCode : ''}" title="Copy 2FA Code" style="background:transparent; border:none; color:var(--text-muted);"><i class="fa-regular fa-copy"></i></button>
+            </div>
+          </div>
+        `);
+        continue;
+      }
+      if (b.text) {
+        parts.push(`<div class="notion-preview-p ${colorCls}">${formatRichTextWithMentions(b.text, isShared)}</div>`);
+      }
+    }
+    return parts.join('');
   }
 
   function getItemCategoryDisplayName(type) {
@@ -2382,8 +2542,38 @@
     const contentEl = document.getElementById('preview-body-content');
     const editBtn = document.getElementById('btn-preview-edit');
     const backBtn = document.getElementById('btn-preview-back');
+    const coverEl = document.getElementById('preview-cover-banner');
+    const sheetEl = document.getElementById('notion-preview-sheet');
+    const favBtn = document.getElementById('btn-preview-favorite');
 
     renderPreviewBreadcrumbs(item);
+
+    if (coverEl) {
+      if (item.cover) {
+        coverEl.className = `notion-cover-banner notion-preview-cover ${escapeHtml(item.cover)}`;
+      } else {
+        coverEl.className = 'notion-cover-banner notion-preview-cover hidden';
+      }
+    }
+
+    if (sheetEl) {
+      sheetEl.classList.toggle('is-full-width', !!item.fullWidth);
+      sheetEl.classList.toggle('notion-font-serif', item.fontStyle === 'serif');
+      sheetEl.classList.toggle('notion-font-mono', item.fontStyle === 'mono');
+      sheetEl.classList.toggle('notion-small-text', !!item.smallText);
+    }
+
+    if (favBtn) {
+      favBtn.innerHTML = item.favorite
+        ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>'
+        : '<i class="fa-regular fa-star"></i>';
+      favBtn.onclick = async () => {
+        await toggleFavorite(item.id);
+        favBtn.innerHTML = item.favorite
+          ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>'
+          : '<i class="fa-regular fa-star"></i>';
+      };
+    }
 
     let iconHtml = getIconHtml(item);
     if (iconEl) iconEl.innerHTML = iconHtml;
@@ -2863,13 +3053,13 @@
     DOM.itemsContainer.classList.remove('hidden');
     if (DOM.emptyState) DOM.emptyState.classList.add('hidden');
 
+    DOM.itemsContainer.classList.remove('list-view', 'table-view');
     if (state.currentViewMode === 'list') {
       DOM.itemsContainer.classList.add('list-view');
-    } else {
-      DOM.itemsContainer.classList.remove('list-view');
+    } else if (state.currentViewMode === 'table') {
+      DOM.itemsContainer.classList.add('table-view');
     }
 
-    const cards = await Promise.all(items.map(item => createItemCard(item)));
     const fragment = document.createDocumentFragment();
 
     // Trash warning banner
@@ -2886,7 +3076,7 @@
         border: 1px solid rgba(245,158,11,0.3);
         color: #f59e0b;
         font-size: 0.85rem;
-        margin-bottom: 0.25rem;
+        margin-bottom: 0.5rem;
       `;
       banner.innerHTML = `
         <i class="fa-solid fa-triangle-exclamation" style="font-size:1.1rem; flex-shrink:0;"></i>
@@ -2898,6 +3088,83 @@
       fragment.appendChild(banner);
     }
 
+    if (state.currentViewMode === 'table') {
+      const wrap = document.createElement('div');
+      wrap.className = 'notion-db-table-wrap';
+      wrap.innerHTML = `
+        <table class="notion-db-table">
+          <thead>
+            <tr>
+              <th><i class="fa-solid fa-font" style="margin-right:0.35rem;"></i>Name</th>
+              <th><i class="fa-regular fa-folder" style="margin-right:0.35rem;"></i>Category</th>
+              <th><i class="fa-regular fa-user" style="margin-right:0.35rem;"></i>Account / Info</th>
+              <th><i class="fa-solid fa-key" style="margin-right:0.35rem;"></i>Secret</th>
+              <th><i class="fa-solid fa-tags" style="margin-right:0.35rem;"></i>Tags</th>
+              <th><i class="fa-regular fa-clock" style="margin-right:0.35rem;"></i>Updated</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map(it => {
+              const catLabel = getItemCategoryDisplayName(it.type);
+              const accountVal = [it.username, it.email, it.mobile, it.bankname, it.cardnumber].filter(Boolean)[0] ||
+                (Array.isArray(it.blocks) && it.blocks.find(b => b && b.text)?.text) || '—';
+              const secVal = it.password || it.pin || it.cvv || '';
+              const tagsStr = Array.isArray(it.tags) && it.tags.length > 0
+                ? it.tags.slice(0, 3).map(t => `<span class="tag-badge">#${escapeHtml(t)}</span>`).join(' ')
+                : '<span style="color:var(--text-dim);">—</span>';
+              return `
+                <tr class="notion-db-row" data-table-id="${escapeHtml(it.id)}">
+                  <td>
+                    <div class="notion-db-name-cell">
+                      <span class="notion-db-mini-icon">${getIconHtml(it)}</span>
+                      <span>${escapeHtml(it.title || 'Untitled')}</span>
+                      ${it.favorite ? '<i class="fa-solid fa-star" style="color:var(--accent-yellow); font-size:0.75rem;"></i>' : ''}
+                    </div>
+                  </td>
+                  <td><span class="preview-cat-badge">${escapeHtml(catLabel)}</span></td>
+                  <td style="max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(String(accountVal).slice(0, 48))}</td>
+                  <td>
+                    ${secVal ? `<span class="notion-tbl-sec" style="font-family:var(--font-mono);">••••••••</span>` : '<span style="color:var(--text-dim);">—</span>'}
+                  </td>
+                  <td>${tagsStr}</td>
+                  <td style="white-space:nowrap; color:var(--text-muted); font-size:0.78rem;">${formatDate(it.updatedAt)}</td>
+                  <td style="white-space:nowrap;">
+                    <div style="display:flex; gap:0.25rem;">
+                      ${secVal ? `<button type="button" class="notion-db-action-btn btn-tbl-copy" data-val="${escapeHtml(secVal)}" title="Copy secret"><i class="fa-regular fa-copy"></i></button>` : ''}
+                      <button type="button" class="notion-db-action-btn btn-tbl-edit" data-id="${escapeHtml(it.id)}" title="Edit Page"><i class="fa-solid fa-pen"></i></button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+      wrap.querySelectorAll('.notion-db-row').forEach(tr => {
+        tr.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          openPreviewModal(tr.dataset.tableId);
+        });
+      });
+      wrap.querySelectorAll('.btn-tbl-copy').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          copyToClipboard(b.dataset.val, 'Copied to clipboard!', b);
+        });
+      });
+      wrap.querySelectorAll('.btn-tbl-edit').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openEditModal(b.dataset.id);
+        });
+      });
+      fragment.appendChild(wrap);
+      DOM.itemsContainer.appendChild(fragment);
+      return;
+    }
+
+    const cards = await Promise.all(items.map(item => createItemCard(item)));
     cards.forEach(card => fragment.appendChild(card));
     DOM.itemsContainer.appendChild(fragment);
   }
@@ -3035,8 +3302,8 @@
 
     let iconHtml = getIconHtml(item);
 
-    let subText = [item.username, item.email].filter(Boolean).join(' • ') || item.cardnumber || item.accountno || item.bankname || 'Secure Item';
-    let displayPass = item.password ? '••••••••••••' : (item.cvv ? '•••' : (item.pin ? '••••' : 'Encrypted Data'));
+    let subText = [item.username, item.email].filter(Boolean).join(' • ') || item.cardnumber || item.accountno || item.bankname || (item.type === 'note' ? 'Notion Page' : 'Secure Item');
+    let displayPass = item.password ? '••••••••••••' : (item.cvv ? '•••' : (item.pin ? '••••' : (item.type === 'note' ? 'Empty Notion Page' : 'Encrypted Data')));
 
     let totpHtml = '';
     if (item.totp) {
@@ -3531,6 +3798,10 @@
           (cf.label && cf.label.toLowerCase().includes(q)) || 
           (cf.value && cf.value.toLowerCase().includes(q))
         )) ||
+        (Array.isArray(i.blocks) && i.blocks.some(b =>
+          b && b.type !== 'password' && b.type !== 'secret' &&
+          ((b.text && b.text.toLowerCase().includes(q)) || (b.body && b.body.toLowerCase().includes(q)))
+        )) ||
         (i.notes && i.notes.toLowerCase().includes(q)) ||
         (i.tags && i.tags.some(t => t.toLowerCase().includes(q))) ||
         (Array.isArray(i.linkedIds) && i.linkedIds.some(lid => {
@@ -3676,6 +3947,36 @@
 
     if (DOM.currentCatTitle) DOM.currentCatTitle.textContent = titleText;
     if (DOM.itemsCounter) DOM.itemsCounter.textContent = `${getFilteredAndSortedItems().length} items displayed`;
+
+    if (DOM.viewVault && DOM.viewVault.classList.contains('active')) {
+      document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => {
+        if (b.dataset.category) {
+          b.classList.toggle('active', !state.selectedTag && b.dataset.category === state.currentCategory);
+        } else {
+          b.classList.remove('active');
+        }
+      });
+    }
+
+    if (DOM.sidebarFavoritesTree) {
+      const favItems = notDeleted.filter(i => !i.archived && i.favorite).slice(0, 8);
+      if (favItems.length === 0) {
+        DOM.sidebarFavoritesTree.innerHTML = '';
+      } else {
+        DOM.sidebarFavoritesTree.innerHTML = favItems.map(fi => `
+          <button type="button" class="sidebar-fav-page-btn" data-fav-id="${escapeHtml(fi.id)}" title="${escapeHtml(fi.title)}">
+            <span class="sidebar-fav-page-icon">${getIconHtml(fi)}</span>
+            <span class="sidebar-fav-page-title">${escapeHtml(fi.title || 'Untitled')}</span>
+          </button>
+        `).join('');
+        DOM.sidebarFavoritesTree.querySelectorAll('.sidebar-fav-page-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            openPreviewModal(btn.dataset.favId);
+            if (typeof closeMobileMenu === 'function') closeMobileMenu();
+          });
+        });
+      }
+    }
 
     renderCustomCategoriesSidebar();
   }
@@ -4077,61 +4378,252 @@
     renderIconPickerGrid();
   }
 
-  // --- ITEM CARD ICON PICKER FUNCTIONS ---
+  // --- NOTION EMOJI, COVER & BLOCK CONSTANTS ---
+  const NOTION_EMOJI_ICONS = [
+    { e: '📄', tags: 'page doc note file blank' },
+    { e: '📝', tags: 'note memo write draft' },
+    { e: '🔐', tags: 'lock password secret vault auth' },
+    { e: '🔑', tags: 'key password login api token' },
+    { e: '🛡️', tags: 'shield 2fa totp security protect' },
+    { e: '💳', tags: 'card debit credit visa mastercard finance' },
+    { e: '🏦', tags: 'bank money account finance ifsc' },
+    { e: '🌐', tags: 'web website url domain internet' },
+    { e: '📧', tags: 'email gmail mail inbox' },
+    { e: '📱', tags: 'mobile phone otp sms device' },
+    { e: '💻', tags: 'laptop dev code terminal computer' },
+    { e: '⚙️', tags: 'settings config env server' },
+    { e: '🚀', tags: 'deploy render vercel launch rocket' },
+    { e: '☁️', tags: 'cloud sync storage backup' },
+    { e: '🗄️', tags: 'database mongo sql storage archive' },
+    { e: '🔥', tags: 'firebase hot important priority' },
+    { e: '⚡', tags: 'fast api supabase bolt power' },
+    { e: '💡', tags: 'idea callout tip note' },
+    { e: '📌', tags: 'pin pinned important bookmark' },
+    { e: '⭐', tags: 'star favorite best' },
+    { e: '📂', tags: 'folder category collection' },
+    { e: '💼', tags: 'work office job linkedin business' },
+    { e: '🪙', tags: 'crypto coin bitcoin ethereum wallet' },
+    { e: '🎮', tags: 'game steam discord entertainment' },
+    { e: '🤖', tags: 'bot ai automation telegram' },
+    { e: '🧠', tags: 'brain knowledge wiki mind' },
+    { e: '☑️', tags: 'todo checklist task check' },
+    { e: '⚠️', tags: 'warning alert recovery backup' },
+    { e: '🔖', tags: 'bookmark link save reference' },
+    { e: '🕶️', tags: 'private incognito hidden secret' },
+    { e: '💎', tags: 'diamond premium vip gem' },
+    { e: '🧭', tags: 'explore guide roadmap compass' },
+    { e: '🧾', tags: 'receipt recovery invoice codes' },
+    { e: '🔗', tags: 'link relation mention connect' },
+    { e: '📊', tags: 'analytics stats audit chart' },
+    { e: '📦', tags: 'package box archive storage' }
+  ];
+
+  const NOTION_COVER_PRESETS = [
+    { id: 'cover-aurora', label: 'Aurora' },
+    { id: 'cover-ocean', label: 'Ocean' },
+    { id: 'cover-sunset', label: 'Sunset' },
+    { id: 'cover-emerald', label: 'Emerald' },
+    { id: 'cover-lavender', label: 'Lavender' },
+    { id: 'cover-crimson', label: 'Crimson' },
+    { id: 'cover-gold', label: 'Amber' },
+    { id: 'cover-obsidian', label: 'Obsidian' },
+    { id: 'cover-mesh', label: 'Mesh' },
+    { id: 'cover-grid', label: 'Grid' },
+    { id: 'cover-dots', label: 'Dots' }
+  ];
+
+  const NOTION_BLOCK_COLORS = [
+    { id: 'default', label: 'Default', swatch: 'transparent' },
+    { id: 'gray', label: 'Gray', swatch: '#475569' },
+    { id: 'purple', label: 'Purple', swatch: '#7c3aed' },
+    { id: 'blue', label: 'Blue', swatch: '#2563eb' },
+    { id: 'green', label: 'Green', swatch: '#059669' },
+    { id: 'yellow', label: 'Yellow', swatch: '#d97706' },
+    { id: 'red', label: 'Red', swatch: '#dc2626' }
+  ];
+
+  function positionNotionPopover(pop, anchorElOrRect, opts = {}) {
+    if (!pop || !anchorElOrRect) return;
+    const rect = typeof anchorElOrRect.getBoundingClientRect === 'function'
+      ? anchorElOrRect.getBoundingClientRect()
+      : anchorElOrRect;
+    const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+    const topBound = (headerRect ? headerRect.bottom : 0) + 6;
+    const popW = Math.min(opts.width || 310, window.innerWidth - 20);
+    pop.style.position = 'fixed';
+    pop.style.width = `${popW}px`;
+    pop.style.right = 'auto';
+    pop.style.zIndex = String(opts.zIndex || 10045);
+
+    let left = opts.alignRight ? (rect.right - popW) : rect.left;
+    if (left + popW > window.innerWidth - 10) left = Math.max(10, window.innerWidth - popW - 10);
+    if (left < 10) left = 10;
+    pop.style.left = `${Math.round(left)}px`;
+
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const spaceAbove = Math.max(0, rect.top - topBound - 6);
+    const maxH = opts.maxHeight || 320;
+
+    if (spaceBelow >= 170 || spaceBelow >= spaceAbove) {
+      pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+      pop.style.bottom = 'auto';
+      pop.style.maxHeight = `${Math.max(130, Math.min(maxH, spaceBelow))}px`;
+    } else {
+      pop.style.top = 'auto';
+      pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+      pop.style.maxHeight = `${Math.max(130, Math.min(maxH, spaceAbove))}px`;
+    }
+  }
+
+  // --- ITEM CARD ICON PICKER FUNCTIONS (NOTION EMOJI + BRAND TABBED) ---
   function setItemIconValue(iconId = '', name = '') {
     const input = document.getElementById('item-icon');
     const preview = document.getElementById('item-icon-preview');
     const label = document.getElementById('item-icon-label');
+    const slot = document.getElementById('notion-page-icon-slot');
+    const slotDisp = document.getElementById('notion-page-icon-display');
+    const coverInput = document.getElementById('item-cover');
+    const hasCover = !!(coverInput && coverInput.value);
 
     if (input) input.value = iconId || '';
-    if (preview) {
-      preview.innerHTML = iconId ? `<i class="${formatIconClass(iconId)}" style="${getBrandColorStyle(iconId)}"></i>` : '<i class="fa-solid fa-globe"></i>';
-    }
-    if (label) {
-      if (name) {
-        label.textContent = name;
-      } else if (iconId) {
-        const found = CATEGORY_ICONS.find(i => i.id === iconId);
-        label.textContent = found ? found.name : 'Custom';
+    if (typeof notionState !== 'undefined') notionState.icon = iconId || '';
+
+    const isEmoji = String(iconId || '').startsWith('emoji:');
+    const renderedHtml = !iconId
+      ? '<i class="fa-regular fa-face-smile"></i>'
+      : (isEmoji
+          ? `<span class="notion-emoji-icon">${escapeHtml(iconId.slice(6))}</span>`
+          : `<i class="${formatIconClass(iconId)}" style="${getBrandColorStyle(iconId)}"></i>`);
+
+    if (slot && slotDisp) {
+      if (iconId) {
+        slotDisp.innerHTML = renderedHtml;
+        slot.classList.remove('hidden');
+        slot.classList.toggle('over-cover', hasCover);
       } else {
-        label.textContent = 'Auto';
+        slotDisp.innerHTML = '';
+        slot.classList.add('hidden');
+        slot.classList.remove('over-cover');
       }
     }
+
+    if (preview) {
+      preview.innerHTML = iconId ? renderedHtml : '<i class="fa-regular fa-face-smile"></i>';
+    }
+    if (label) {
+      if (!iconId) {
+        label.textContent = 'Add icon';
+      } else if (name) {
+        label.textContent = name;
+      } else if (isEmoji) {
+        label.textContent = 'Change icon';
+      } else {
+        const found = CATEGORY_ICONS.find(i => i.id === iconId);
+        label.textContent = found ? found.name : 'Change icon';
+      }
+    }
+  }
+
+  function setItemCoverValue(coverId = '') {
+    const input = document.getElementById('item-cover');
+    const banner = document.getElementById('notion-cover-banner');
+    const addCoverBtn = document.getElementById('btn-add-cover');
+    const slot = document.getElementById('notion-page-icon-slot');
+
+    if (input) input.value = coverId || '';
+    if (typeof notionState !== 'undefined') notionState.cover = coverId || '';
+
+    if (banner) {
+      if (coverId) {
+        banner.className = `notion-cover-banner ${escapeHtml(coverId)}`;
+      } else {
+        banner.className = 'notion-cover-banner hidden';
+      }
+    }
+    if (addCoverBtn) {
+      addCoverBtn.querySelector('span').textContent = coverId ? 'Change cover' : 'Add cover';
+    }
+    if (slot) {
+      slot.classList.toggle('over-cover', !!(coverId && input && document.getElementById('item-icon')?.value));
+    }
+  }
+
+  function renderNotionCoverGrid() {
+    const grid = document.getElementById('notion-cover-grid');
+    if (!grid) return;
+    const current = document.getElementById('item-cover')?.value || '';
+    grid.innerHTML = NOTION_COVER_PRESETS.map(p => `
+      <button type="button" class="notion-cover-swatch ${p.id} ${current === p.id ? 'active' : ''}" data-cover-id="${p.id}">
+        <span>${escapeHtml(p.label)}</span>
+      </button>
+    `).join('');
+
+    grid.querySelectorAll('[data-cover-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setItemCoverValue(btn.dataset.coverId);
+        if (typeof markNotionDirty === 'function') markNotionDirty();
+        document.getElementById('notion-cover-popover')?.classList.add('hidden');
+      });
+    });
   }
 
   function renderItemIconGrid(query = '') {
     const grid = document.getElementById('item-icon-grid');
     if (!grid) return;
-
+    const activeTab = (typeof notionState !== 'undefined' && notionState.iconTab === 'brands') ? 'brands' : 'emoji';
+    const currentIcon = document.getElementById('item-icon')?.value || '';
     const q = query.trim().toLowerCase();
-    const filtered = CATEGORY_ICONS.filter(i => !q || i.name.toLowerCase().includes(q) || i.tags.toLowerCase().includes(q) || i.id.toLowerCase().includes(q));
+
+    document.querySelectorAll('#item-icon-popover .notion-pop-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.iconTab === activeTab);
+    });
 
     grid.innerHTML = '';
+
+    if (activeTab === 'emoji') {
+      const filtered = NOTION_EMOJI_ICONS.filter(item => !q || item.tags.includes(q) || item.e.includes(q));
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:1rem; color:var(--text-dim); font-size:0.76rem;">No emojis found</div>';
+        return;
+      }
+      filtered.forEach(item => {
+        const iconVal = `emoji:${item.e}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `notion-emoji-btn ${currentIcon === iconVal ? 'active' : ''}`;
+        btn.textContent = item.e;
+        btn.title = item.tags;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setItemIconValue(iconVal, 'Icon');
+          if (typeof markNotionDirty === 'function') markNotionDirty();
+          document.getElementById('item-icon-popover')?.classList.add('hidden');
+        });
+        grid.appendChild(btn);
+      });
+      return;
+    }
+
+    const filtered = CATEGORY_ICONS.filter(i => !q || i.name.toLowerCase().includes(q) || i.tags.toLowerCase().includes(q) || i.id.toLowerCase().includes(q));
     if (filtered.length === 0) {
-      grid.innerHTML = '<div style="grid-column: span 6; text-align:center; padding:1rem; color:var(--text-dim); font-size:0.75rem;">No logos found</div>';
+      grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:1rem; color:var(--text-dim); font-size:0.75rem;">No logos found</div>';
       return;
     }
 
     filtered.forEach(icon => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-icon-tile';
+      btn.className = `notion-emoji-btn ${currentIcon === icon.id ? 'active' : ''}`;
       btn.title = icon.name;
-      const brandStyle = getBrandColorStyle(icon.id);
-      btn.style.cssText = `
-        width: 100%; aspect-ratio: 1; min-height: 36px; max-height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);
-        background: rgba(255,255,255,0.04); color: #fff; display: flex; align-items: center; justify-content: center;
-        font-size: 1rem; cursor: pointer; transition: all 0.15s ease; box-sizing: border-box; padding: 0;
-      `;
-      btn.innerHTML = `<i class="${formatIconClass(icon.id)}" style="${brandStyle}"></i>`;
-
+      btn.style.fontSize = '0.95rem';
+      btn.innerHTML = `<i class="${formatIconClass(icon.id)}" style="${getBrandColorStyle(icon.id)}"></i>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         setItemIconValue(icon.id, icon.name);
-        const popover = document.getElementById('item-icon-popover');
-        if (popover) popover.classList.add('hidden');
+        if (typeof markNotionDirty === 'function') markNotionDirty();
+        document.getElementById('item-icon-popover')?.classList.add('hidden');
       });
-
       grid.appendChild(btn);
     });
   }
@@ -4668,68 +5160,21 @@
   }
 
   function populateItemTypeDropdown() {
-    const select = DOM.itemType;
-    if (!select) return;
-    const currentVal = select.value;
-    
-    let html = `
-      <option value="login">Login / Account</option>
-      <option value="card">Debit Card</option>
-      <option value="bank">Bank Account</option>
-      <option value="note">Secure Note</option>
-    `;
-
-    if (state.customCategories && state.customCategories.length > 0) {
-      html += `<optgroup label="Custom Categories">`;
-      state.customCategories.forEach(cat => {
-        html += `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.name)}</option>`;
-      });
-      html += `</optgroup>`;
+    if (typeof renderNotionCategoryPopover === 'function') {
+      renderNotionCategoryPopover();
     }
-    select.innerHTML = html;
-    if (currentVal) select.value = currentVal;
   }
 
   // --- EXPLICIT LINKED ITEMS PICKER & @MENTION AUTOCOMPLETE ---
   function renderEditingLinkedChips() {
-    const container = document.getElementById('linked-items-chips');
-    if (!container) return;
-
     const currentId = DOM.itemId ? DOM.itemId.value : '';
     const validLinked = (state.editingLinkedIds || [])
       .map(lid => state.vaultItems.find(v => String(v.id) === String(lid) && !v.deleted && v.id !== currentId))
       .filter(Boolean);
-
     state.editingLinkedIds = validLinked.map(v => v.id);
-
-    if (validLinked.length === 0) {
-      container.innerHTML = '<span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>';
-      return;
+    if (typeof renderNotionProperties === 'function') {
+      renderNotionProperties();
     }
-
-    container.innerHTML = validLinked.map(v => `
-      <span class="linked-item-chip" data-linked-id="${escapeHtml(v.id)}">
-        ${getIconHtml(v)}
-        <span>${escapeHtml(v.title)}</span>
-        <button type="button" class="linked-chip-remove" data-remove-id="${escapeHtml(v.id)}" title="Unlink ${escapeHtml(v.title)}">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </span>
-    `).join('');
-
-    container.querySelectorAll('.linked-chip-remove').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const remId = btn.dataset.removeId;
-        state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(remId));
-        renderEditingLinkedChips();
-        const pop = document.getElementById('linked-item-popover');
-        if (pop && !pop.classList.contains('hidden')) {
-          const searchEl = document.getElementById('linked-item-search');
-          renderLinkedItemOptions(searchEl ? searchEl.value : '');
-        }
-      });
-    });
   }
 
   function renderLinkedItemOptions(query = '') {
@@ -5018,81 +5463,1616 @@
     renderMentionAutocomplete();
   }
 
-  // --- ITEM CRUD & MODAL ---
+  // --- FULL NOTION CLONE ENGINE (Blank Canvas, Dynamic Properties, Block Editor, Slash Menu, Quick Find) ---
+  const NOTION_PROPERTY_DEFS = [
+    { key: 'category', label: 'Category / Folder', icon: 'fa-regular fa-folder', singleton: true, desc: 'Assign page folder or collection' },
+    { key: 'tags', label: 'Tags / Labels', icon: 'fa-solid fa-tags', singleton: true, desc: 'Multi-select Notion labels' },
+    { key: 'linked', label: 'Linked Pages', icon: 'fa-solid fa-link', singleton: true, desc: '@Mention page relations' },
+    { key: 'username', label: 'Username', icon: 'fa-regular fa-user', singleton: true, placeholder: 'e.g. sachinmandawi' },
+    { key: 'email', label: 'Email', icon: 'fa-regular fa-envelope', singleton: true, placeholder: 'name@example.com' },
+    { key: 'mobile', label: 'Mobile / Phone', icon: 'fa-solid fa-mobile-screen-button', singleton: true, placeholder: '+91 98765 43210' },
+    { key: 'password', label: 'Password', icon: 'fa-solid fa-key', singleton: true, isSecret: true, hasGen: true, hasStrength: true, placeholder: 'Enter or generate password...' },
+    { key: 'totp', label: '2FA Secret (TOTP)', icon: 'fa-solid fa-shield-halved', singleton: true, mono: true, upper: true, placeholder: 'JBSWY3DPEHPK3PXP' },
+    { key: 'url', label: 'Website URL', icon: 'fa-solid fa-globe', singleton: true, placeholder: 'https://example.com' },
+    { key: 'backupCodes', label: 'Backup / Recovery Codes', icon: 'fa-solid fa-receipt', singleton: true, multiline: true, mono: true, placeholder: 'One recovery code per line...' },
+    { key: 'cardholder', label: 'Cardholder Name', icon: 'fa-regular fa-id-card', singleton: true, placeholder: 'Name on card' },
+    { key: 'cardnumber', label: 'Card Number', icon: 'fa-regular fa-credit-card', singleton: true, mono: true, placeholder: '4532 •••• •••• 8901' },
+    { key: 'exp', label: 'Expiry (MM/YY)', icon: 'fa-regular fa-calendar', singleton: true, placeholder: '12/28' },
+    { key: 'cvv', label: 'CVV / CVC', icon: 'fa-solid fa-lock', singleton: true, isSecret: true, mono: true, placeholder: '123' },
+    { key: 'bankname', label: 'Bank Name', icon: 'fa-solid fa-building-columns', singleton: true, placeholder: 'e.g. SBI, HDFC' },
+    { key: 'accountno', label: 'Account Number', icon: 'fa-solid fa-hashtag', singleton: true, mono: true, placeholder: 'Account number...' },
+    { key: 'ifsc', label: 'IFSC / Routing Code', icon: 'fa-solid fa-code-branch', singleton: true, mono: true, upper: true, placeholder: 'SBIN0001234' },
+    { key: 'pin', label: 'ATM / UPI PIN', icon: 'fa-solid fa-keypad', singleton: true, isSecret: true, mono: true, placeholder: '••••' },
+    { key: 'custom', label: 'Custom Property', icon: 'fa-solid fa-plus-circle', singleton: false, desc: 'Add any text or masked secret field' }
+  ];
+
+  const NOTION_SLASH_COMMANDS = [
+    { group: 'Basic blocks', type: 'paragraph', title: 'Text', desc: 'Just start writing with plain text.', icon: 'T', shortcut: '' },
+    { group: 'Basic blocks', type: 'h1', title: 'Heading 1', desc: 'Big section heading.', icon: 'H₁', shortcut: '#' },
+    { group: 'Basic blocks', type: 'h2', title: 'Heading 2', desc: 'Medium section heading.', icon: 'H₂', shortcut: '##' },
+    { group: 'Basic blocks', type: 'h3', title: 'Heading 3', desc: 'Small section heading.', icon: 'H₃', shortcut: '###' },
+    { group: 'Basic blocks', type: 'todo', title: 'To-do list', desc: 'Track tasks with interactive checkboxes.', icon: '☑', shortcut: '[]' },
+    { group: 'Basic blocks', type: 'bullet', title: 'Bulleted list', desc: 'Create a simple bulleted list.', icon: '•', shortcut: '-' },
+    { group: 'Basic blocks', type: 'numbered', title: 'Numbered list', desc: 'Create a list with numbering.', icon: '1.', shortcut: '1.' },
+    { group: 'Basic blocks', type: 'toggle', title: 'Toggle list', desc: 'Toggles can hide and show content inside.', icon: '▶', shortcut: '>' },
+    { group: 'Basic blocks', type: 'quote', title: 'Quote', desc: 'Capture a quote or key note.', icon: '❝', shortcut: '"' },
+    { group: 'Basic blocks', type: 'callout', title: 'Callout', desc: 'Make important instructions stand out.', icon: '💡', shortcut: '/callout' },
+    { group: 'Basic blocks', type: 'divider', title: 'Divider', desc: 'Visually divide sections.', icon: '—', shortcut: '---' },
+    { group: 'Basic blocks', type: 'code', title: 'Code / .env / SSH', desc: 'Monospace code block with 1-click Copy.', icon: '</>', shortcut: '```' },
+    { group: 'Basic blocks', type: 'table', title: 'Table', desc: 'Add simple rows & columns.', icon: '⊞', shortcut: '/table' },
+    { group: 'Basic blocks', type: 'bookmark', title: 'Web Bookmark', desc: 'Save a clickable website link block.', icon: '🔖', shortcut: '/bookmark' },
+    { group: 'Vault & Security', type: 'password', title: 'Password Field', desc: 'Masked password with generator & audit.', icon: '🔑', shortcut: '/password' },
+    { group: 'Vault & Security', type: 'totp', title: '2FA Authenticator (TOTP)', desc: 'Live 30-second 6-digit OTP code.', icon: '🛡️', shortcut: '/2fa' },
+    { group: 'Vault & Security', type: 'secret', title: 'Secret / API Key', desc: 'Masked key, PIN, or token block.', icon: '🗝️', shortcut: '/secret' },
+    { group: 'Vault & Security', type: 'recovery', title: 'Recovery Codes', desc: 'Backup codes monospace block.', icon: '🧾', shortcut: '/recovery' },
+    { group: 'Relations', type: '@mention', title: 'Link to Page (@)', desc: 'Mention and link any existing vault item.', icon: '@', shortcut: '@' }
+  ];
+
+  const notionState = {
+    isNew: true,
+    dirty: false,
+    editingId: '',
+    type: 'note',
+    cover: '',
+    icon: '',
+    fontStyle: 'sans',
+    smallText: false,
+    fullWidth: false,
+    favorite: false,
+    iconTab: 'emoji',
+    starterDismissed: false,
+    showCategoryProp: false,
+    tags: [],
+    properties: [],
+    blocks: [],
+    slash: null,
+    blockMenuIdx: null,
+    qfIdx: 0
+  };
+
+  function createNotionBlock(type = 'paragraph', overrides = {}) {
+    const base = {
+      id: 'blk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      type,
+      text: '',
+      color: 'default'
+    };
+    if (type === 'todo') base.checked = false;
+    if (type === 'toggle') { base.open = true; base.body = ''; }
+    if (type === 'callout') base.icon = '💡';
+    if (type === 'code') base.lang = 'bash';
+    if (type === 'table') base.rows = [['Field', 'Value'], ['', '']];
+    if (type === 'password') base.label = 'Password';
+    if (type === 'totp') base.label = '2FA Secret (TOTP)';
+    if (type === 'secret') base.label = 'Secret / API Key';
+    if (type === 'bookmark') base.url = '';
+    return { ...base, ...overrides };
+  }
+
+  function autoResizeNotionTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.max(26, ta.scrollHeight)}px`;
+  }
+
+  function closeAllNotionPopovers(exceptId = '') {
+    [
+      'item-icon-popover',
+      'notion-cover-popover',
+      'notion-property-popover',
+      'notion-category-popover',
+      'notion-tags-popover',
+      'notion-page-menu-popover',
+      'notion-slash-menu',
+      'notion-block-menu'
+    ].forEach(id => {
+      if (id === exceptId) return;
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    if (exceptId !== 'linked-item-popover') closeLinkedItemPopover();
+    if (exceptId !== 'notion-slash-menu') notionState.slash = null;
+  }
+
+  function hasAnyNotionPageContent() {
+    const titleVal = DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '';
+    const hasPropVal = notionState.properties.length > 0;
+    const hasBlockContent = notionState.blocks.some(b =>
+      b && (b.type !== 'paragraph' || (b.text && b.text.trim()) || (b.body && b.body.trim()))
+    );
+    return !!(titleVal || hasPropVal || hasBlockContent || notionState.tags.length > 0 || (state.editingLinkedIds || []).length > 0 || notionState.cover || notionState.icon);
+  }
+
+  function markNotionDirty(dismissStarter = true) {
+    notionState.dirty = true;
+    if (dismissStarter && !notionState.starterDismissed) {
+      notionState.starterDismissed = true;
+    }
+    renderNotionPageChrome();
+  }
+
+  function syncTagsHiddenInput() {
+    if (DOM.itemTags) {
+      DOM.itemTags.value = notionState.tags.map(t => `#${t}`).join(', ');
+    }
+  }
+
+  function renderNotionPageChrome() {
+    const catLabel = getItemCategoryDisplayName(notionState.type);
+    const titleText = (DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '') || 'Untitled';
+
+    const crumbCat = document.getElementById('notion-topbar-cat-label');
+    const crumbPage = document.getElementById('notion-topbar-page-label');
+    const pillCat = document.getElementById('notion-category-pill-text');
+    const modePill = document.getElementById('modal-item-title');
+    const statusEl = document.getElementById('notion-save-status');
+    const favBtn = document.getElementById('btn-notion-favorite');
+    const sheet = document.getElementById('notion-sheet');
+
+    if (crumbCat) crumbCat.textContent = catLabel;
+    if (crumbPage) crumbPage.textContent = titleText;
+    if (pillCat) pillCat.textContent = catLabel;
+    if (modePill) modePill.textContent = notionState.isNew ? 'New Page' : 'Page';
+    if (statusEl) {
+      statusEl.textContent = notionState.dirty ? 'Unsaved changes' : (notionState.isNew ? 'Blank Draft' : 'Saved');
+      statusEl.classList.toggle('dirty', !!notionState.dirty);
+    }
+    if (favBtn) {
+      favBtn.classList.toggle('is-fav', !!notionState.favorite);
+      favBtn.innerHTML = notionState.favorite ? '<i class="fa-solid fa-star"></i>' : '<i class="fa-regular fa-star"></i>';
+    }
+    if (sheet) {
+      sheet.classList.toggle('is-full-width', !!notionState.fullWidth);
+      sheet.classList.toggle('notion-font-serif', notionState.fontStyle === 'serif');
+      sheet.classList.toggle('notion-font-mono', notionState.fontStyle === 'mono');
+      sheet.classList.toggle('notion-small-text', !!notionState.smallText);
+    }
+    if (DOM.itemType) DOM.itemType.value = notionState.type || 'note';
+    if (DOM.itemFontStyle) DOM.itemFontStyle.value = notionState.fontStyle || 'sans';
+    if (DOM.itemSmallText) DOM.itemSmallText.value = String(!!notionState.smallText);
+    if (DOM.itemFullWidth) DOM.itemFullWidth.value = String(!!notionState.fullWidth);
+
+    if (DOM.notionStarterTemplates) {
+      const showStarter = notionState.isNew && !notionState.starterDismissed && !hasAnyNotionPageContent();
+      DOM.notionStarterTemplates.classList.toggle('hidden', !showStarter);
+    }
+  }
+
+  function addNotionProperty(key, initialValue = '', label = '', isSecret = false) {
+    const def = NOTION_PROPERTY_DEFS.find(d => d.key === key);
+    if (!def) return;
+    if (key === 'category') {
+      notionState.showCategoryProp = true;
+      renderNotionProperties();
+      return;
+    }
+    if (key === 'tags') {
+      renderNotionProperties();
+      const wrap = DOM.notionPropertiesList?.querySelector('.notion-prop-tags-wrap');
+      if (wrap) openNotionTagsPopover(wrap);
+      return;
+    }
+    if (key === 'linked') {
+      renderNotionProperties();
+      const trigger = document.getElementById('btn-open-linked-item-picker');
+      if (trigger) trigger.click();
+      return;
+    }
+    if (def.singleton) {
+      const existing = notionState.properties.find(p => p.key === key);
+      if (existing) {
+        if (initialValue && !existing.value) existing.value = initialValue;
+        renderNotionProperties();
+        const inp = DOM.notionPropertiesList?.querySelector(`[data-prop-id="${existing.id}"] .notion-prop-input, [data-prop-id="${existing.id}"] .notion-prop-textarea`);
+        if (inp) inp.focus();
+        return;
+      }
+    }
+    const newProp = {
+      id: 'prop_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      key,
+      label: label || (key === 'custom' ? 'Custom Field' : def.label),
+      value: initialValue || '',
+      isSecret: !!(isSecret || def.isSecret),
+      revealed: false
+    };
+    notionState.properties.push(newProp);
+    markNotionDirty(true);
+    renderNotionProperties();
+    setTimeout(() => {
+      const row = DOM.notionPropertiesList?.querySelector(`[data-prop-id="${newProp.id}"]`);
+      const target = row?.querySelector(key === 'custom' && !label ? '.notion-prop-custom-label-input' : '.notion-prop-input, .notion-prop-textarea');
+      if (target) target.focus({ preventScroll: true });
+    }, 20);
+  }
+
+  function renderNotionProperties() {
+    const list = DOM.notionPropertiesList;
+    if (!list) return;
+    list.innerHTML = '';
+
+    // 1. Optional Category row (visible when editing, folder-scoped, or added)
+    if (notionState.showCategoryProp || !notionState.isNew || notionState.type !== 'note') {
+      const catRow = document.createElement('div');
+      catRow.className = 'notion-prop-row';
+      catRow.innerHTML = `
+        <div class="notion-prop-key"><i class="fa-regular fa-folder"></i><span class="notion-prop-key-label">Category</span></div>
+        <div class="notion-prop-val">
+          <div class="notion-prop-val-line" style="justify-content:flex-start;">
+            <button type="button" class="notion-prop-pill-trigger" id="btn-prop-category-trigger">
+              <span>${escapeHtml(getItemCategoryDisplayName(notionState.type))}</span>
+              <i class="fa-solid fa-chevron-down" style="font-size:0.65rem; color:var(--text-dim);"></i>
+            </button>
+          </div>
+        </div>
+      `;
+      catRow.querySelector('#btn-prop-category-trigger').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNotionCategoryPopover(e.currentTarget);
+      });
+      list.appendChild(catRow);
+    }
+
+    // 2. Dynamic Typed / Custom Property Rows
+    notionState.properties.forEach(prop => {
+      const def = NOTION_PROPERTY_DEFS.find(d => d.key === prop.key) || NOTION_PROPERTY_DEFS.find(d => d.key === 'custom');
+      const row = document.createElement('div');
+      row.className = 'notion-prop-row';
+      row.dataset.propId = prop.id;
+
+      const keyHtml = prop.key === 'custom'
+        ? `<div class="notion-prop-key"><i class="${def.icon}"></i><input type="text" class="notion-prop-custom-label-input" value="${escapeHtml(prop.label)}" placeholder="Property name"></div>`
+        : `<div class="notion-prop-key"><i class="${def.icon}"></i><span class="notion-prop-key-label">${escapeHtml(def.label)}</span></div>`;
+
+      const showSecretToggle = !!prop.isSecret;
+      const inputType = (showSecretToggle && !prop.revealed) ? 'password' : 'text';
+      const monoCls = (def.mono || showSecretToggle) ? 'is-mono' : '';
+
+      const valControlHtml = def.multiline
+        ? `<textarea class="notion-prop-textarea" rows="2" placeholder="${escapeHtml(def.placeholder || 'Empty')}">${escapeHtml(prop.value)}</textarea>`
+        : `<input type="${inputType}" class="notion-prop-input ${monoCls}" value="${escapeHtml(prop.value)}" placeholder="${escapeHtml(def.placeholder || 'Empty')}" autocomplete="off">`;
+
+      row.innerHTML = `
+        ${keyHtml}
+        <div class="notion-prop-val">
+          <div class="notion-prop-val-line">
+            ${valControlHtml}
+            <div class="notion-prop-actions">
+              ${def.hasGen ? `<button type="button" class="notion-prop-act-btn btn-prop-gen" title="Generate Strong Password"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ''}
+              ${prop.key === 'url' ? `<button type="button" class="notion-prop-act-btn btn-prop-open-url" title="Open URL"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : ''}
+              ${prop.key === 'custom' ? `<button type="button" class="notion-prop-act-btn btn-prop-toggle-secret-mode" title="Toggle Secret Masking"><i class="fa-solid ${prop.isSecret ? 'fa-lock' : 'fa-lock-open'}" style="${prop.isSecret ? 'color:var(--accent-purple);' : ''}"></i></button>` : ''}
+              ${showSecretToggle ? `<button type="button" class="notion-prop-act-btn btn-prop-reveal" title="Show/Hide"><i class="fa-regular ${prop.revealed ? 'fa-eye-slash' : 'fa-eye'}"></i></button>` : ''}
+              <button type="button" class="notion-prop-act-btn btn-prop-copy" title="Copy"><i class="fa-regular fa-copy"></i></button>
+              <button type="button" class="notion-prop-act-btn danger btn-prop-remove" title="Remove property"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          </div>
+          ${def.hasStrength ? `<div class="notion-prop-strength-track"><div class="strength-bar ${prop.value ? Generator.calculateStrength(prop.value).score : ''}" style="height:100%;"></div></div>` : ''}
+        </div>
+      `;
+
+      const labelInp = row.querySelector('.notion-prop-custom-label-input');
+      if (labelInp) {
+        labelInp.addEventListener('input', () => {
+          prop.label = labelInp.value;
+          markNotionDirty(true);
+        });
+      }
+
+      const valInp = row.querySelector('.notion-prop-input, .notion-prop-textarea');
+      if (valInp) {
+        if (def.multiline) setTimeout(() => autoResizeNotionTextarea(valInp), 0);
+        valInp.addEventListener('input', () => {
+          let v = valInp.value;
+          if (def.upper) v = v.toUpperCase();
+          prop.value = v;
+          if (def.multiline) autoResizeNotionTextarea(valInp);
+          if (def.hasStrength) {
+            const bar = row.querySelector('.strength-bar');
+            if (bar) bar.className = `strength-bar ${v ? Generator.calculateStrength(v).score : ''}`;
+          }
+          if (!prop.isSecret && prop.key === 'custom') {
+            handleMentionInputCheck(valInp);
+          }
+          markNotionDirty(true);
+        });
+        if (!prop.isSecret && prop.key === 'custom') {
+          valInp.addEventListener('keydown', handleNotionMentionKeydown, true);
+        }
+      }
+
+      row.querySelector('.btn-prop-gen')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pass = Generator.generate({ length: 20, uppercase: true, lowercase: true, numbers: true, symbols: true });
+        prop.value = pass;
+        if (valInp) valInp.value = pass;
+        const bar = row.querySelector('.strength-bar');
+        if (bar) bar.className = `strength-bar ${Generator.calculateStrength(pass).score}`;
+        markNotionDirty(true);
+        showToast('Generated strong password!', 'info');
+      });
+
+      row.querySelector('.btn-prop-open-url')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const u = (prop.value || '').trim();
+        if (u) window.open(/^https?:\/\//i.test(u) ? u : `https://${u}`, '_blank');
+      });
+
+      row.querySelector('.btn-prop-toggle-secret-mode')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        prop.isSecret = !prop.isSecret;
+        prop.revealed = false;
+        renderNotionProperties();
+        markNotionDirty(true);
+      });
+
+      row.querySelector('.btn-prop-reveal')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        prop.revealed = !prop.revealed;
+        renderNotionProperties();
+      });
+
+      row.querySelector('.btn-prop-copy')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (prop.value) copyToClipboard(prop.value, `${prop.label} copied!`);
+      });
+
+      row.querySelector('.btn-prop-remove')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        notionState.properties = notionState.properties.filter(p => p.id !== prop.id);
+        renderNotionProperties();
+        markNotionDirty(true);
+      });
+
+      list.appendChild(row);
+    });
+
+    // 3. Tags Row (Shown when tags exist)
+    if (notionState.tags.length > 0) {
+      const tagsRow = document.createElement('div');
+      tagsRow.className = 'notion-prop-row';
+      tagsRow.innerHTML = `
+        <div class="notion-prop-key"><i class="fa-solid fa-tags"></i><span class="notion-prop-key-label">Tags</span></div>
+        <div class="notion-prop-val">
+          <div class="notion-prop-tags-wrap" id="notion-prop-tags-wrap">
+            ${notionState.tags.map(t => `<span class="tag-badge active" style="font-size:0.74rem;">#${escapeHtml(t)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+      tagsRow.querySelector('#notion-prop-tags-wrap').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNotionTagsPopover(e.currentTarget);
+      });
+      list.appendChild(tagsRow);
+    }
+
+    // 4. Linked Pages Row (Shown when linkedIds exist)
+    const validLinked = (state.editingLinkedIds || [])
+      .map(lid => state.vaultItems.find(v => String(v.id) === String(lid) && !v.deleted && v.id !== notionState.editingId))
+      .filter(Boolean);
+    if (validLinked.length > 0) {
+      const linkRow = document.createElement('div');
+      linkRow.className = 'notion-prop-row';
+      linkRow.innerHTML = `
+        <div class="notion-prop-key"><i class="fa-solid fa-link"></i><span class="notion-prop-key-label">Linked Pages</span></div>
+        <div class="notion-prop-val">
+          <div class="linked-items-chips" style="padding:0.15rem 0.25rem;">
+            ${validLinked.map(v => `
+              <span class="linked-item-chip">
+                ${getIconHtml(v)}
+                <span>${escapeHtml(v.title)}</span>
+                <button type="button" class="linked-chip-remove" data-remove-id="${escapeHtml(v.id)}" title="Unlink">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      linkRow.querySelectorAll('.linked-chip-remove').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(b.dataset.removeId));
+          renderNotionProperties();
+          markNotionDirty(true);
+        });
+      });
+      list.appendChild(linkRow);
+    }
+  }
+
+  function openNotionPropertyPopover(anchorEl, query = '') {
+    const pop = document.getElementById('notion-property-popover');
+    const searchEl = document.getElementById('notion-property-search');
+    const listEl = document.getElementById('notion-property-options');
+    if (!pop || !listEl) return;
+
+    closeAllNotionPopovers('notion-property-popover');
+    const q = query.trim().toLowerCase();
+    const addedSingletons = new Set(notionState.properties.map(p => p.key));
+    const filtered = NOTION_PROPERTY_DEFS.filter(d =>
+      (!q || d.label.toLowerCase().includes(q) || d.key.toLowerCase().includes(q)) &&
+      (!d.singleton || !addedSingletons.has(d.key))
+    );
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="mention-empty-state">All matching properties added</div>';
+    } else {
+      listEl.innerHTML = filtered.map(d => `
+        <button type="button" class="notion-menu-item" data-add-prop-key="${escapeHtml(d.key)}">
+          <span class="notion-menu-item-left"><i class="${d.icon}" style="width:16px; color:var(--text-muted);"></i><span>${escapeHtml(d.label)}</span></span>
+        </button>
+      `).join('');
+      listEl.querySelectorAll('[data-add-prop-key]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const key = btn.dataset.addPropKey;
+          pop.classList.add('hidden');
+          addNotionProperty(key);
+        });
+      });
+    }
+
+    pop.classList.remove('hidden');
+    if (anchorEl) positionNotionPopover(pop, anchorEl, { width: 275 });
+    if (searchEl && !query) {
+      searchEl.value = '';
+      setTimeout(() => searchEl.focus({ preventScroll: true }), 30);
+    }
+  }
+
+  function openNotionCategoryPopover(anchorEl) {
+    const pop = document.getElementById('notion-category-popover');
+    if (!pop) return;
+    closeAllNotionPopovers('notion-category-popover');
+
+    const cats = [
+      { id: 'note', name: 'Note / Blank Page', icon: 'fa-regular fa-file-lines' },
+      { id: 'login', name: 'Login / Account', icon: 'fa-solid fa-globe' },
+      { id: 'card', name: 'Debit Card', icon: 'fa-regular fa-credit-card' },
+      { id: 'bank', name: 'Bank Account', icon: 'fa-solid fa-building-columns' },
+      ...(state.customCategories || []).map(c => ({ id: c.id, name: c.name, icon: c.icon || 'fa-folder', color: c.color }))
+    ];
+
+    pop.innerHTML = `
+      <div class="notion-pop-header"><span>Page Folder / Type</span></div>
+      <div class="notion-pop-list">
+        ${cats.map(c => `
+          <button type="button" class="notion-menu-item" data-pick-cat="${escapeHtml(c.id)}">
+            <span class="notion-menu-item-left">
+              <i class="${formatIconClass(c.icon)}" style="${c.color ? `color:${escapeHtml(c.color)};` : 'color:var(--text-muted);'} width:16px;"></i>
+              <span>${escapeHtml(c.name)}</span>
+            </span>
+            ${notionState.type === c.id ? '<i class="fa-solid fa-check" style="color:var(--accent-purple); font-size:0.75rem;"></i>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    `;
+    pop.querySelectorAll('[data-pick-cat]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        notionState.type = btn.dataset.pickCat;
+        notionState.showCategoryProp = true;
+        markNotionDirty(true);
+        renderNotionProperties();
+        renderNotionPageChrome();
+        pop.classList.add('hidden');
+      });
+    });
+
+    pop.classList.remove('hidden');
+    if (anchorEl) positionNotionPopover(pop, anchorEl, { width: 245 });
+  }
+  const renderNotionCategoryPopover = () => {};
+
+  function openNotionTagsPopover(anchorEl) {
+    const pop = document.getElementById('notion-tags-popover');
+    const listEl = document.getElementById('notion-tags-options');
+    const inputEl = document.getElementById('notion-tag-new-input');
+    if (!pop || !listEl) return;
+
+    closeAllNotionPopovers('notion-tags-popover');
+    const q = inputEl ? inputEl.value.trim().toLowerCase().replace(/^#/, '') : '';
+    const allGlobal = new Set(notionState.tags);
+    (state.vaultItems || []).forEach(i => {
+      if (Array.isArray(i?.tags)) i.tags.forEach(t => { if (t) allGlobal.add(String(t).replace(/^#/, '').trim().toLowerCase()); });
+    });
+
+    const filtered = Array.from(allGlobal).filter(t => t && (!q || t.includes(q)));
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="mention-empty-state">Type a tag name above and click Add</div>';
+    } else {
+      listEl.innerHTML = filtered.map(tag => {
+        const assigned = notionState.tags.includes(tag);
+        return `
+          <div class="notion-menu-item" style="padding:0.25rem 0.4rem;">
+            <button type="button" class="notion-tag-pick-btn" data-toggle-tag="${escapeHtml(tag)}" style="flex:1; display:flex; align-items:center; gap:0.45rem; background:transparent; border:none; color:inherit; font:inherit; cursor:pointer; text-align:left;">
+              <i class="fa-solid ${assigned ? 'fa-square-check' : 'fa-regular fa-square'}" style="color:${assigned ? 'var(--accent-purple)' : 'var(--text-dim)'};"></i>
+              <span>#${escapeHtml(tag)}</span>
+            </button>
+            <button type="button" class="notion-prop-act-btn danger btn-del-tag-pop" data-del-tag="${escapeHtml(tag)}" title="Delete globally"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.notion-tag-pick-btn').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const t = b.dataset.toggleTag;
+          if (notionState.tags.includes(t)) notionState.tags = notionState.tags.filter(x => x !== t);
+          else notionState.tags.push(t);
+          syncTagsHiddenInput();
+          renderNotionProperties();
+          openNotionTagsPopover(anchorEl);
+          markNotionDirty(true);
+        });
+      });
+
+      listEl.querySelectorAll('.btn-del-tag-pop').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteGlobalTag(b.dataset.delTag);
+          openNotionTagsPopover(anchorEl);
+        });
+      });
+    }
+
+    pop.classList.remove('hidden');
+    if (anchorEl) positionNotionPopover(pop, anchorEl, { width: 270 });
+    if (inputEl && document.activeElement !== inputEl) {
+      setTimeout(() => inputEl.focus({ preventScroll: true }), 30);
+    }
+  }
+
+  // Handle Mention Arrow/Enter interception inside Notion textareas & custom properties
+  function handleNotionMentionKeydown(e) {
+    const mentionPop = document.getElementById('mention-autocomplete-popover');
+    if (!mentionPop || mentionPop.classList.contains('hidden')) return false;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (mentionState.results.length > 0) {
+        mentionState.activeIdx = (mentionState.activeIdx + 1) % mentionState.results.length;
+        renderMentionAutocomplete();
+      }
+      return true;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (mentionState.results.length > 0) {
+        mentionState.activeIdx = (mentionState.activeIdx - 1 + mentionState.results.length) % mentionState.results.length;
+        renderMentionAutocomplete();
+      }
+      return true;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      if (mentionState.results.length > 0) {
+        e.preventDefault(); e.stopPropagation();
+        lastMentionEnterAt = Date.now();
+        const chosen = mentionState.results[mentionState.activeIdx] || mentionState.results[0];
+        if (chosen) insertSelectedMention(chosen);
+      }
+      return true;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      closeMentionAutocomplete();
+      return true;
+    }
+    return false;
+  }
+
+  function focusNotionBlock(idx, pos = 'end') {
+    const container = DOM.notionBlocksEditor;
+    if (!container) return;
+    const row = container.querySelector(`.notion-block-row[data-block-idx="${idx}"]`);
+    if (!row) return;
+    const el = row.querySelector('.notion-block-focusable');
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (typeof el.setSelectionRange === 'function') {
+      const len = (el.value || '').length;
+      const targetPos = pos === 'start' ? 0 : (typeof pos === 'number' ? Math.min(pos, len) : len);
+      el.setSelectionRange(targetPos, targetPos);
+    }
+  }
+
+  function openNotionSlashMenu(blockIdx, anchorElOrRect, opts = {}) {
+    const pop = document.getElementById('notion-slash-menu');
+    if (!pop) return;
+    closeAllNotionPopovers('notion-slash-menu');
+
+    notionState.slash = {
+      blockIdx,
+      mode: opts.mode || 'slash',
+      startIdx: typeof opts.startIdx === 'number' ? opts.startIdx : 0,
+      endIdx: typeof opts.endIdx === 'number' ? opts.endIdx : 0,
+      query: (opts.query || '').toLowerCase(),
+      inputEl: opts.inputEl || null,
+      activeIdx: 0
+    };
+
+    renderNotionSlashMenu(anchorElOrRect);
+  }
+
+  function getFilteredSlashCommands() {
+    const q = notionState.slash?.query || '';
+    return NOTION_SLASH_COMMANDS.filter(cmd =>
+      !q ||
+      cmd.title.toLowerCase().includes(q) ||
+      cmd.type.toLowerCase().includes(q) ||
+      cmd.desc.toLowerCase().includes(q) ||
+      (cmd.shortcut && cmd.shortcut.toLowerCase().includes(q))
+    );
+  }
+
+  function renderNotionSlashMenu(anchorElOrRect = null) {
+    const pop = document.getElementById('notion-slash-menu');
+    if (!pop || !notionState.slash) return;
+    const list = getFilteredSlashCommands();
+    if (notionState.slash.activeIdx >= list.length) notionState.slash.activeIdx = 0;
+
+    if (list.length === 0) {
+      pop.innerHTML = '<div class="mention-empty-state">No matching Notion block</div>';
+    } else {
+      let lastGroup = '';
+      let html = '';
+      list.forEach((cmd, idx) => {
+        if (cmd.group !== lastGroup) {
+          lastGroup = cmd.group;
+          html += `<div class="notion-slash-group-label">${escapeHtml(cmd.group)}</div>`;
+        }
+        html += `
+          <button type="button" class="notion-slash-item ${idx === notionState.slash.activeIdx ? 'active' : ''}" data-slash-idx="${idx}">
+            <div class="notion-slash-item-icon">${escapeHtml(cmd.icon)}</div>
+            <div class="notion-slash-item-meta">
+              <span class="notion-slash-item-title">${escapeHtml(cmd.title)}</span>
+              <span class="notion-slash-item-desc">${escapeHtml(cmd.desc)}</span>
+            </div>
+            ${cmd.shortcut ? `<span class="notion-slash-shortcut">${escapeHtml(cmd.shortcut)}</span>` : ''}
+          </button>
+        `;
+      });
+      pop.innerHTML = html;
+      pop.querySelectorAll('[data-slash-idx]').forEach(btn => {
+        btn.addEventListener('mousedown', e => e.preventDefault());
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const chosen = list[parseInt(btn.dataset.slashIdx, 10)];
+          if (chosen) applySlashCommand(chosen);
+        });
+      });
+    }
+
+    pop.classList.remove('hidden');
+    if (anchorElOrRect) {
+      positionNotionPopover(pop, anchorElOrRect, { width: 324, maxHeight: 330 });
+    }
+    const activeItem = pop.querySelector('.notion-slash-item.active');
+    if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+  }
+
+  function applySlashCommand(cmd) {
+    if (!notionState.slash || !cmd) return;
+    const { blockIdx, mode, startIdx, endIdx } = notionState.slash;
+    const blk = notionState.blocks[blockIdx];
+    document.getElementById('notion-slash-menu')?.classList.add('hidden');
+    notionState.slash = null;
+
+    if (cmd.type === '@mention') {
+      if (blk) {
+        if (mode === 'slash') {
+          const val = blk.text || '';
+          blk.text = val.slice(0, startIdx) + '@' + val.slice(endIdx);
+          renderNotionBlocks();
+          focusNotionBlock(blockIdx, startIdx + 1);
+          const ta = DOM.notionBlocksEditor?.querySelector(`.notion-block-row[data-block-idx="${blockIdx}"] .notion-block-focusable`);
+          if (ta) handleMentionInputCheck(ta);
+        } else {
+          blk.text = (blk.text ? blk.text + ' @' : '@');
+          renderNotionBlocks();
+          focusNotionBlock(blockIdx, 'end');
+          const ta = DOM.notionBlocksEditor?.querySelector(`.notion-block-row[data-block-idx="${blockIdx}"] .notion-block-focusable`);
+          if (ta) handleMentionInputCheck(ta);
+        }
+      }
+      return;
+    }
+
+    let targetIdx = blockIdx;
+    if (mode === 'slash' && blk) {
+      const cleaned = ((blk.text || '').slice(0, startIdx) + (blk.text || '').slice(endIdx)).replace(/^\s+/, '');
+      const fresh = createNotionBlock(cmd.type, { text: cleaned, color: blk.color || 'default' });
+      notionState.blocks[blockIdx] = fresh;
+    } else if (blk && blk.type === 'paragraph' && !(blk.text || '').trim()) {
+      notionState.blocks[blockIdx] = createNotionBlock(cmd.type, { color: blk.color || 'default' });
+    } else {
+      targetIdx = blockIdx + 1;
+      notionState.blocks.splice(targetIdx, 0, createNotionBlock(cmd.type));
+    }
+
+    if (cmd.type === 'divider') {
+      const next = createNotionBlock('paragraph');
+      notionState.blocks.splice(targetIdx + 1, 0, next);
+      targetIdx = targetIdx + 1;
+    }
+
+    markNotionDirty(true);
+    renderNotionBlocks();
+    focusNotionBlock(targetIdx, 'end');
+  }
+
+  function openNotionBlockMenu(idx, anchorEl) {
+    const pop = document.getElementById('notion-block-menu');
+    const blk = notionState.blocks[idx];
+    if (!pop || !blk) return;
+    closeAllNotionPopovers('notion-block-menu');
+    notionState.blockMenuIdx = idx;
+
+    const turnTypes = ['paragraph', 'h1', 'h2', 'h3', 'todo', 'bullet', 'numbered', 'toggle', 'quote', 'callout', 'code'];
+    pop.innerHTML = `
+      <div class="notion-pop-header"><span>Block Actions</span></div>
+      <button type="button" class="notion-menu-item" data-bact="dup"><span class="notion-menu-item-left"><i class="fa-regular fa-clone"></i><span>Duplicate</span></span></button>
+      ${idx > 0 ? `<button type="button" class="notion-menu-item" data-bact="up"><span class="notion-menu-item-left"><i class="fa-solid fa-arrow-up"></i><span>Move Up</span></span></button>` : ''}
+      ${idx < notionState.blocks.length - 1 ? `<button type="button" class="notion-menu-item" data-bact="down"><span class="notion-menu-item-left"><i class="fa-solid fa-arrow-down"></i><span>Move Down</span></span></button>` : ''}
+      ${blk.text ? `<button type="button" class="notion-menu-item" data-bact="copy"><span class="notion-menu-item-left"><i class="fa-regular fa-copy"></i><span>Copy Content</span></span></button>` : ''}
+      <div class="notion-menu-divider"></div>
+      <div class="notion-slash-group-label">Turn into</div>
+      <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:0.2rem; padding:0.15rem 0.25rem;">
+        ${turnTypes.map(t => {
+          const def = NOTION_SLASH_COMMANDS.find(c => c.type === t);
+          return `<button type="button" class="notion-menu-item ${blk.type === t ? 'active' : ''}" style="padding:0.28rem 0.4rem; font-size:0.75rem;" data-turn-type="${t}"><span>${escapeHtml(def ? def.title : t)}</span></button>`;
+        }).join('')}
+      </div>
+      <div class="notion-menu-divider"></div>
+      <div class="notion-slash-group-label">Color</div>
+      <div class="notion-color-swatches-row">
+        ${NOTION_BLOCK_COLORS.map(c => `<button type="button" class="notion-color-chip ${(blk.color || 'default') === c.id ? 'active' : ''}" data-blk-color="${c.id}" style="background:${c.swatch === 'transparent' ? 'rgba(255,255,255,0.06)' : c.swatch};" title="${c.label}"></button>`).join('')}
+      </div>
+      <div class="notion-menu-divider"></div>
+      <button type="button" class="notion-menu-item danger" data-bact="del"><span class="notion-menu-item-left"><i class="fa-solid fa-trash"></i><span>Delete Block</span></span></button>
+    `;
+
+    pop.querySelectorAll('[data-bact]').forEach(b => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const act = b.dataset.bact;
+        pop.classList.add('hidden');
+        if (act === 'dup') {
+          notionState.blocks.splice(idx + 1, 0, createNotionBlock(blk.type, { ...blk, id: undefined }));
+          markNotionDirty(true);
+          renderNotionBlocks();
+        } else if (act === 'up' && idx > 0) {
+          const [m] = notionState.blocks.splice(idx, 1);
+          notionState.blocks.splice(idx - 1, 0, m);
+          markNotionDirty(true);
+          renderNotionBlocks();
+        } else if (act === 'down' && idx < notionState.blocks.length - 1) {
+          const [m] = notionState.blocks.splice(idx, 1);
+          notionState.blocks.splice(idx + 1, 0, m);
+          markNotionDirty(true);
+          renderNotionBlocks();
+        } else if (act === 'copy') {
+          copyToClipboard(blk.text || '', 'Block content copied!');
+        } else if (act === 'del') {
+          notionState.blocks.splice(idx, 1);
+          if (notionState.blocks.length === 0) notionState.blocks.push(createNotionBlock('paragraph'));
+          markNotionDirty(true);
+          renderNotionBlocks();
+        }
+      });
+    });
+
+    pop.querySelectorAll('[data-turn-type]').forEach(b => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const newType = b.dataset.turnType;
+        notionState.blocks[idx] = createNotionBlock(newType, { text: blk.text || '', color: blk.color || 'default' });
+        pop.classList.add('hidden');
+        markNotionDirty(true);
+        renderNotionBlocks();
+        focusNotionBlock(idx, 'end');
+      });
+    });
+
+    pop.querySelectorAll('[data-blk-color]').forEach(b => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        blk.color = b.dataset.blkColor;
+        pop.classList.add('hidden');
+        markNotionDirty(true);
+        renderNotionBlocks();
+      });
+    });
+
+    pop.classList.remove('hidden');
+    if (anchorEl) positionNotionPopover(pop, anchorEl, { width: 255, maxHeight: 390 });
+  }
+
+  function renderNotionBlocks() {
+    const container = DOM.notionBlocksEditor;
+    if (!container) return;
+    if (notionState.blocks.length === 0) notionState.blocks.push(createNotionBlock('paragraph'));
+
+    container.innerHTML = '';
+    let numCount = 0;
+
+    notionState.blocks.forEach((blk, idx) => {
+      if (blk.type === 'numbered') numCount += 1;
+      else numCount = 0;
+
+      const row = document.createElement('div');
+      row.className = 'notion-block-row';
+      row.dataset.blockIdx = String(idx);
+      row.dataset.blockType = blk.type;
+      row.setAttribute('draggable', 'true');
+
+      row.addEventListener('dragstart', (e) => {
+        row.classList.add('dragging-block');
+        if (e.dataTransfer) {
+          e.dataTransfer.setData('text/plain', String(idx));
+          e.dataTransfer.effectAllowed = 'move';
+        }
+      });
+      row.addEventListener('dragend', () => {
+        row.classList.remove('dragging-block');
+        container.querySelectorAll('.notion-block-row').forEach(r => r.classList.remove('drag-over-block'));
+      });
+      row.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        row.classList.add('drag-over-block');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over-block'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over-block');
+        const fromIdx = parseInt(e.dataTransfer ? e.dataTransfer.getData('text/plain') : '-1', 10);
+        if (!isNaN(fromIdx) && fromIdx !== idx && fromIdx >= 0 && fromIdx < notionState.blocks.length) {
+          const [moved] = notionState.blocks.splice(fromIdx, 1);
+          notionState.blocks.splice(idx, 0, moved);
+          markNotionDirty(true);
+          renderNotionBlocks();
+        }
+      });
+
+      const gutter = document.createElement('div');
+      gutter.className = 'notion-block-gutter';
+      gutter.innerHTML = `
+        <button type="button" class="notion-gutter-btn notion-gutter-add" title="Click to add block below"><i class="fa-solid fa-plus"></i></button>
+        <button type="button" class="notion-gutter-btn notion-gutter-drag" title="Drag to reorder / Click for options"><i class="fa-solid fa-grip-vertical"></i></button>
+      `;
+      gutter.querySelector('.notion-gutter-add').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNotionSlashMenu(idx, e.currentTarget, { mode: 'gutter' });
+      });
+      gutter.querySelector('.notion-gutter-drag').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNotionBlockMenu(idx, e.currentTarget);
+      });
+      row.appendChild(gutter);
+
+      const content = document.createElement('div');
+      content.className = 'notion-block-content' + (blk.color && blk.color !== 'default' ? ` notion-color-${blk.color}` : '');
+
+      const bindTextBlockEvents = (ta, opts = {}) => {
+        setTimeout(() => autoResizeNotionTextarea(ta), 0);
+        ta.addEventListener('input', () => {
+          const val = ta.value;
+          if (opts.isBody) blk.body = val;
+          else blk.text = val;
+          autoResizeNotionTextarea(ta);
+          markNotionDirty(true);
+
+          // Live Markdown auto-shortcuts for text blocks
+          if (!opts.isBody && (blk.type === 'paragraph' || blk.type === 'bullet' || blk.type === 'todo')) {
+            const mdRules = [
+              { re: /^#\s$/, type: 'h1' },
+              { re: /^##\s$/, type: 'h2' },
+              { re: /^###\s$/, type: 'h3' },
+              { re: /^[-*]\s$/, type: 'bullet' },
+              { re: /^1\.\s$/, type: 'numbered' },
+              { re: /^\[\s?\]\s$/, type: 'todo' },
+              { re: /^>\s$/, type: 'toggle' },
+              { re: /^"\s$/, type: 'quote' },
+              { re: /^---$/, type: 'divider' },
+              { re: /^```$/, type: 'code' }
+            ];
+            const hit = mdRules.find(r => r.re.test(val));
+            if (hit) {
+              notionState.blocks[idx] = createNotionBlock(hit.type, { color: blk.color || 'default' });
+              if (hit.type === 'divider') {
+                notionState.blocks.splice(idx + 1, 0, createNotionBlock('paragraph'));
+                renderNotionBlocks();
+                focusNotionBlock(idx + 1, 'start');
+              } else {
+                renderNotionBlocks();
+                focusNotionBlock(idx, 'start');
+              }
+              return;
+            }
+          }
+
+          // Slash command '/' trigger
+          if (!opts.isBody && !opts.noSlash && typeof ta.selectionStart === 'number') {
+            const before = val.slice(0, ta.selectionStart);
+            const sMatch = before.match(/(^|\s)\/([a-z0-9_-]{0,20})$/i);
+            if (sMatch) {
+              const slashStart = ta.selectionStart - sMatch[2].length - 1;
+              openNotionSlashMenu(idx, getCaretAnchorRect(ta), {
+                mode: 'slash',
+                startIdx: slashStart,
+                endIdx: ta.selectionStart,
+                query: sMatch[2],
+                inputEl: ta
+              });
+              closeMentionAutocomplete();
+              return;
+            }
+          }
+          if (notionState.slash && notionState.slash.mode === 'slash' && notionState.slash.blockIdx === idx) {
+            document.getElementById('notion-slash-menu')?.classList.add('hidden');
+            notionState.slash = null;
+          }
+          handleMentionInputCheck(ta);
+        });
+
+        ta.addEventListener('keydown', (e) => {
+          // 1. Slash menu active? Handle arrows / Enter / Escape first
+          const slashPop = document.getElementById('notion-slash-menu');
+          if (slashPop && !slashPop.classList.contains('hidden') && notionState.slash) {
+            const cmds = getFilteredSlashCommands();
+            if (e.key === 'ArrowDown') {
+              e.preventDefault(); e.stopPropagation();
+              if (cmds.length > 0) {
+                notionState.slash.activeIdx = (notionState.slash.activeIdx + 1) % cmds.length;
+                renderNotionSlashMenu();
+              }
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault(); e.stopPropagation();
+              if (cmds.length > 0) {
+                notionState.slash.activeIdx = (notionState.slash.activeIdx - 1 + cmds.length) % cmds.length;
+                renderNotionSlashMenu();
+              }
+              return;
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault(); e.stopPropagation();
+              lastMentionEnterAt = Date.now();
+              if (cmds.length > 0) applySlashCommand(cmds[notionState.slash.activeIdx] || cmds[0]);
+              return;
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault(); e.stopPropagation();
+              slashPop.classList.add('hidden');
+              notionState.slash = null;
+              return;
+            }
+          }
+
+          // 2. Mention menu active?
+          if (handleNotionMentionKeydown(e)) return;
+
+          // 3. Notion Enter = Split / New block below (unless Shift+Enter or multiline code/callout/body)
+          if (e.key === 'Enter' && !e.shiftKey && !opts.allowEnterNewline) {
+            e.preventDefault();
+            if (['bullet', 'numbered', 'todo'].includes(blk.type) && !(blk.text || '').trim()) {
+              notionState.blocks[idx] = createNotionBlock('paragraph');
+              renderNotionBlocks();
+              focusNotionBlock(idx, 'start');
+              return;
+            }
+            const pos = ta.selectionStart || 0;
+            const cur = blk.text || '';
+            blk.text = cur.slice(0, pos);
+            const tail = cur.slice(pos);
+            const nextType = ['bullet', 'numbered', 'todo'].includes(blk.type) ? blk.type : 'paragraph';
+            notionState.blocks.splice(idx + 1, 0, createNotionBlock(nextType, { text: tail }));
+            markNotionDirty(true);
+            renderNotionBlocks();
+            focusNotionBlock(idx + 1, 'start');
+            return;
+          }
+
+          // 4. Backspace on empty block unwraps formatting or merges up cleanly
+          if (e.key === 'Backspace' && !opts.isBody && (ta.selectionStart === 0 && ta.selectionEnd === 0)) {
+            if (blk.type !== 'paragraph') {
+              e.preventDefault();
+              notionState.blocks[idx] = createNotionBlock('paragraph', { text: blk.text || '', color: blk.color || 'default' });
+              markNotionDirty(true);
+              renderNotionBlocks();
+              focusNotionBlock(idx, 'start');
+              return;
+            }
+            if (idx > 0 && !(blk.text || '')) {
+              e.preventDefault();
+              notionState.blocks.splice(idx, 1);
+              markNotionDirty(true);
+              renderNotionBlocks();
+              focusNotionBlock(idx - 1, 'end');
+              return;
+            }
+          }
+
+          // 5. Up / Down navigation between blocks
+          if (e.key === 'ArrowUp' && !opts.isBody && ta.selectionStart === 0 && idx > 0) {
+            e.preventDefault();
+            focusNotionBlock(idx - 1, 'end');
+          } else if (e.key === 'ArrowDown' && !opts.isBody && ta.selectionStart === (ta.value || '').length && idx < notionState.blocks.length - 1) {
+            e.preventDefault();
+            focusNotionBlock(idx + 1, 'start');
+          }
+        });
+      };
+
+      if (blk.type === 'divider') {
+        content.innerHTML = '<div class="notion-blk-divider-wrap"><div class="notion-blk-divider-line"></div></div>';
+      } else if (blk.type === 'todo') {
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-todo-wrap' + (blk.checked ? ' notion-todo-done' : '');
+        wrap.innerHTML = `
+          <input type="checkbox" class="notion-todo-checkbox" ${blk.checked ? 'checked' : ''}>
+          <textarea class="notion-block-textarea notion-block-focusable" rows="1" placeholder="To-do item (type / for commands)...">${escapeHtml(blk.text)}</textarea>
+        `;
+        const todoTa = wrap.querySelector('textarea');
+        const todoChk = wrap.querySelector('.notion-todo-checkbox');
+        todoChk.addEventListener('change', (e) => {
+          blk.checked = e.target.checked;
+          wrap.classList.toggle('notion-todo-done', blk.checked);
+          markNotionDirty(true);
+          if (todoTa) todoTa.focus({ preventScroll: true });
+        });
+        todoChk.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            notionState.blocks.splice(idx + 1, 0, createNotionBlock('todo'));
+            markNotionDirty(true);
+            renderNotionBlocks();
+            focusNotionBlock(idx + 1, 'start');
+          }
+        });
+        bindTextBlockEvents(todoTa);
+        content.appendChild(wrap);
+      } else if (blk.type === 'bullet' || blk.type === 'numbered') {
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-list-wrap';
+        wrap.innerHTML = `
+          <span class="notion-list-marker">${blk.type === 'bullet' ? '•' : `${numCount}.`}</span>
+          <textarea class="notion-block-textarea notion-block-focusable" rows="1" placeholder="List item...">${escapeHtml(blk.text)}</textarea>
+        `;
+        bindTextBlockEvents(wrap.querySelector('textarea'));
+        content.appendChild(wrap);
+      } else if (blk.type === 'toggle') {
+        const head = document.createElement('div');
+        head.className = 'notion-blk-toggle-head';
+        head.innerHTML = `
+          <button type="button" class="notion-toggle-arrow ${blk.open ? 'is-open' : ''}" title="Toggle section"><i class="fa-solid fa-caret-right"></i></button>
+          <textarea class="notion-block-textarea notion-block-focusable" rows="1" placeholder="Toggle heading..." style="font-weight:600;">${escapeHtml(blk.text)}</textarea>
+        `;
+        const bodyWrap = document.createElement('div');
+        bodyWrap.className = 'notion-toggle-body-wrap' + (blk.open ? '' : ' hidden');
+        bodyWrap.innerHTML = `<textarea class="notion-block-textarea" rows="1" placeholder="Hidden toggle content (supports @mentions)...">${escapeHtml(blk.body || '')}</textarea>`;
+        head.querySelector('.notion-toggle-arrow').addEventListener('click', (e) => {
+          e.stopPropagation();
+          blk.open = !blk.open;
+          e.currentTarget.classList.toggle('is-open', blk.open);
+          bodyWrap.classList.toggle('hidden', !blk.open);
+        });
+        bindTextBlockEvents(head.querySelector('textarea'));
+        bindTextBlockEvents(bodyWrap.querySelector('textarea'), { isBody: true, allowEnterNewline: true, noSlash: true });
+        content.appendChild(head);
+        content.appendChild(bodyWrap);
+      } else if (blk.type === 'quote') {
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-quote-wrap';
+        wrap.innerHTML = `<textarea class="notion-block-textarea notion-block-focusable" rows="1" placeholder="Empty quote...">${escapeHtml(blk.text)}</textarea>`;
+        bindTextBlockEvents(wrap.querySelector('textarea'));
+        content.appendChild(wrap);
+      } else if (blk.type === 'callout') {
+        const emojis = ['💡', '⚠️', '🔐', '📌', '🔥', '✅', '🛡️', '💳'];
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-callout-wrap';
+        wrap.innerHTML = `
+          <button type="button" class="notion-callout-emoji-btn" title="Cycle callout emoji">${escapeHtml(blk.icon || '💡')}</button>
+          <textarea class="notion-block-textarea notion-block-focusable" rows="1" placeholder="Write important callout note...">${escapeHtml(blk.text)}</textarea>
+        `;
+        wrap.querySelector('.notion-callout-emoji-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const curIdx = emojis.indexOf(blk.icon || '💡');
+          blk.icon = emojis[(curIdx + 1) % emojis.length];
+          e.currentTarget.textContent = blk.icon;
+          markNotionDirty(true);
+        });
+        bindTextBlockEvents(wrap.querySelector('textarea'), { allowEnterNewline: true });
+        content.appendChild(wrap);
+      } else if (blk.type === 'code' || blk.type === 'recovery') {
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-code-wrap';
+        const isRec = blk.type === 'recovery';
+        wrap.innerHTML = `
+          <div class="notion-code-head">
+            ${isRec ? '<span class="notion-code-lang">recovery codes</span>' : `
+              <select class="notion-code-lang">
+                ${['bash', 'env', 'json', 'ssh-key', 'javascript', 'python', 'plain'].map(l => `<option value="${l}" ${(blk.lang || 'bash') === l ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            `}
+            <button type="button" class="notion-code-copy-btn"><i class="fa-regular fa-copy"></i> Copy</button>
+          </div>
+          <textarea class="notion-block-textarea notion-block-focusable" rows="3" placeholder="${isRec ? 'One backup code per line...' : 'Paste SSH key, .env, or code snippet...'}">${escapeHtml(blk.text)}</textarea>
+        `;
+        const sel = wrap.querySelector('select.notion-code-lang');
+        if (sel) sel.addEventListener('change', () => { blk.lang = sel.value; markNotionDirty(true); });
+        wrap.querySelector('.notion-code-copy-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          copyToClipboard(blk.text || '', 'Copied!');
+        });
+        bindTextBlockEvents(wrap.querySelector('textarea'), { allowEnterNewline: true, noSlash: true });
+        content.appendChild(wrap);
+      } else if (blk.type === 'bookmark') {
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-bookmark-wrap';
+        wrap.innerHTML = `
+          <i class="fa-solid fa-bookmark" style="color:var(--accent-cyan);"></i>
+          <input type="url" class="notion-prop-input notion-block-focusable" value="${escapeHtml(blk.url || blk.text || '')}" placeholder="https://example.com" style="flex:1;">
+          <button type="button" class="notion-prop-act-btn btn-open-bm" title="Open Link"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+        `;
+        const urlInp = wrap.querySelector('input');
+        urlInp.addEventListener('input', () => { blk.url = urlInp.value; blk.text = urlInp.value; markNotionDirty(true); });
+        wrap.querySelector('.btn-open-bm').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const u = (blk.url || '').trim();
+          if (u) window.open(/^https?:\/\//i.test(u) ? u : `https://${u}`, '_blank');
+        });
+        content.appendChild(wrap);
+      } else if (blk.type === 'table') {
+        if (!Array.isArray(blk.rows) || blk.rows.length === 0) blk.rows = [['Field', 'Value'], ['', '']];
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-table-wrap';
+        const tbl = document.createElement('table');
+        tbl.className = 'notion-block-table';
+        blk.rows.forEach((r, rIdx) => {
+          const tr = document.createElement('tr');
+          (Array.isArray(r) ? r : []).forEach((cellVal, cIdx) => {
+            const td = document.createElement('td');
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'notion-table-cell-input' + (rIdx === 0 && cIdx === 0 ? ' notion-block-focusable' : '');
+            inp.value = cellVal || '';
+            inp.placeholder = rIdx === 0 ? `Col ${cIdx + 1}` : 'Value...';
+            inp.addEventListener('input', () => { blk.rows[rIdx][cIdx] = inp.value; markNotionDirty(true); });
+            td.appendChild(inp);
+            tr.appendChild(td);
+          });
+          tbl.appendChild(tr);
+        });
+        wrap.appendChild(tbl);
+        const ctrls = document.createElement('div');
+        ctrls.className = 'notion-table-controls';
+        ctrls.innerHTML = `
+          <button type="button" class="notion-table-mini-btn" data-tact="add-row">+ Row</button>
+          <button type="button" class="notion-table-mini-btn" data-tact="add-col">+ Col</button>
+          ${blk.rows.length > 1 ? '<button type="button" class="notion-table-mini-btn" data-tact="del-row">- Row</button>' : ''}
+          ${blk.rows[0].length > 1 ? '<button type="button" class="notion-table-mini-btn" data-tact="del-col">- Col</button>' : ''}
+        `;
+        ctrls.querySelectorAll('[data-tact]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const act = btn.dataset.tact;
+            const colCount = blk.rows[0]?.length || 2;
+            if (act === 'add-row') blk.rows.push(new Array(colCount).fill(''));
+            else if (act === 'add-col') blk.rows.forEach((r, ri) => r.push(ri === 0 ? `Col ${r.length + 1}` : ''));
+            else if (act === 'del-row' && blk.rows.length > 1) blk.rows.pop();
+            else if (act === 'del-col' && colCount > 1) blk.rows.forEach(r => r.pop());
+            markNotionDirty(true);
+            renderNotionBlocks();
+          });
+        });
+        wrap.appendChild(ctrls);
+        content.appendChild(wrap);
+      } else if (blk.type === 'password' || blk.type === 'secret' || blk.type === 'totp') {
+        const isTotp = blk.type === 'totp';
+        const wrap = document.createElement('div');
+        wrap.className = 'notion-blk-vault-widget';
+        wrap.innerHTML = `
+          <div class="notion-vault-widget-head">
+            <input type="text" class="notion-vault-label-input" value="${escapeHtml(blk.label || (isTotp ? '2FA Secret (TOTP)' : (blk.type === 'password' ? 'Password' : 'Secret Key')))}" placeholder="Label...">
+            <div class="notion-prop-actions">
+              ${blk.type === 'password' ? '<button type="button" class="notion-prop-act-btn btn-blk-gen" title="Generate Strong Password"><i class="fa-solid fa-wand-magic-sparkles"></i></button>' : ''}
+              ${!isTotp ? '<button type="button" class="notion-prop-act-btn btn-blk-vis" title="Show/Hide"><i class="fa-regular fa-eye"></i></button>' : ''}
+              <button type="button" class="notion-prop-act-btn btn-blk-copy" title="Copy"><i class="fa-regular fa-copy"></i></button>
+            </div>
+          </div>
+          <div class="notion-vault-widget-row">
+            <input type="${isTotp ? 'text' : 'password'}" class="notion-vault-widget-input notion-block-focusable" value="${escapeHtml(blk.text)}" placeholder="${isTotp ? 'JBSWY3DPEHPK3PXP' : 'Enter secret value...'}" autocomplete="off">
+          </div>
+        `;
+        const lblInp = wrap.querySelector('.notion-vault-label-input');
+        const valInp = wrap.querySelector('.notion-vault-widget-input');
+        lblInp.addEventListener('input', () => { blk.label = lblInp.value; markNotionDirty(true); });
+        valInp.addEventListener('input', () => {
+          blk.text = isTotp ? valInp.value.toUpperCase() : valInp.value;
+          markNotionDirty(true);
+        });
+        wrap.querySelector('.btn-blk-gen')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const pass = Generator.generate({ length: 20, uppercase: true, lowercase: true, numbers: true, symbols: true });
+          blk.text = pass;
+          valInp.value = pass;
+          markNotionDirty(true);
+          showToast('Generated password in block!', 'info');
+        });
+        wrap.querySelector('.btn-blk-vis')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const show = valInp.type === 'password';
+          valInp.type = show ? 'text' : 'password';
+          const ic = e.currentTarget.querySelector('i');
+          if (ic) ic.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+        });
+        wrap.querySelector('.btn-blk-copy')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (blk.text) copyToClipboard(blk.text, 'Copied!');
+        });
+        content.appendChild(wrap);
+      } else {
+        const placeholders = {
+          h1: 'Heading 1',
+          h2: 'Heading 2',
+          h3: 'Heading 3',
+          paragraph: idx === 0 ? "Press '/' for commands, '@' to link a page..." : "Type '/' for commands..."
+        };
+        const ta = document.createElement('textarea');
+        ta.className = 'notion-block-textarea notion-block-focusable';
+        ta.rows = 1;
+        ta.placeholder = placeholders[blk.type] || '';
+        ta.value = blk.text || '';
+        bindTextBlockEvents(ta);
+        content.appendChild(ta);
+      }
+
+      row.appendChild(content);
+      container.appendChild(row);
+    });
+  }
+
+  function applyNotionStarterTemplate(tplKey) {
+    notionState.starterDismissed = true;
+    if (tplKey === 'blank') {
+      renderNotionPageChrome();
+      focusNotionBlock(0, 'start');
+      return;
+    }
+    if (tplKey === 'login') {
+      if (!notionState.type || notionState.type === 'note') notionState.type = 'login';
+      ['username', 'email', 'password', 'url', 'totp'].forEach(k => {
+        if (!notionState.properties.some(p => p.key === k)) {
+          addNotionProperty(k);
+        }
+      });
+      renderNotionPageChrome();
+      return;
+    }
+    if (tplKey === 'card') {
+      notionState.type = 'card';
+      setItemIconValue('emoji:💳', 'Icon');
+      ['cardholder', 'cardnumber', 'exp', 'cvv'].forEach(k => addNotionProperty(k));
+      renderNotionPageChrome();
+      return;
+    }
+    if (tplKey === 'bank') {
+      notionState.type = 'bank';
+      setItemIconValue('emoji:🏦', 'Icon');
+      ['bankname', 'accountno', 'ifsc', 'pin'].forEach(k => addNotionProperty(k));
+      renderNotionPageChrome();
+      return;
+    }
+    if (tplKey === 'checklist') {
+      setItemIconValue('emoji:☑️', 'Icon');
+      notionState.blocks = [
+        createNotionBlock('h2', { text: 'Action Checklist' }),
+        createNotionBlock('todo', { text: 'Verify account recovery email' }),
+        createNotionBlock('todo', { text: 'Enable 2FA / Save backup codes' })
+      ];
+      markNotionDirty(true);
+      renderNotionBlocks();
+      focusNotionBlock(1, 'end');
+      return;
+    }
+    if (tplKey === 'api') {
+      setItemIconValue('emoji:🛡️', 'Icon');
+      notionState.blocks = [
+        createNotionBlock('callout', { icon: '🔒', text: 'Keep API keys & recovery tokens private.' }),
+        createNotionBlock('secret', { label: 'API Secret Token', text: '' }),
+        createNotionBlock('code', { lang: 'env', text: 'API_KEY=' })
+      ];
+      markNotionDirty(true);
+      renderNotionBlocks();
+      focusNotionBlock(1, 'end');
+    }
+  }
+
+  function openNotionPageStyleMenu(anchorEl) {
+    const pop = document.getElementById('notion-page-menu-popover');
+    if (!pop) return;
+    closeAllNotionPopovers('notion-page-menu-popover');
+
+    pop.innerHTML = `
+      <div class="notion-pop-header"><span>Page Style &amp; Options</span></div>
+      <div class="notion-style-font-cards">
+        ${[
+          { id: 'sans', label: 'Default', style: 'font-family:var(--font-sans);' },
+          { id: 'serif', label: 'Serif', style: 'font-family:Georgia, serif;' },
+          { id: 'mono', label: 'Mono', style: 'font-family:var(--font-mono);' }
+        ].map(f => `
+          <button type="button" class="notion-font-card ${notionState.fontStyle === f.id ? 'active' : ''}" data-pick-font="${f.id}">
+            <span class="notion-font-card-sample" style="${f.style}">Ag</span>
+            <span class="notion-font-card-label">${f.label}</span>
+          </button>
+        `).join('')}
+      </div>
+      <button type="button" class="notion-menu-item" id="btn-pm-small-text">
+        <span class="notion-menu-item-left"><i class="fa-solid fa-text-height"></i><span>Small text</span></span>
+        <span class="notion-switch-pill ${notionState.smallText ? 'on' : ''}"></span>
+      </button>
+      <button type="button" class="notion-menu-item" id="btn-pm-full-width">
+        <span class="notion-menu-item-left"><i class="fa-solid fa-arrows-left-right"></i><span>Full width</span></span>
+        <span class="notion-switch-pill ${notionState.fullWidth ? 'on' : ''}"></span>
+      </button>
+      <div class="notion-menu-divider"></div>
+      <button type="button" class="notion-menu-item" id="btn-pm-cover"><span class="notion-menu-item-left"><i class="fa-regular fa-image"></i><span>${notionState.cover ? 'Change cover' : 'Add cover'}</span></span></button>
+      <button type="button" class="notion-menu-item" id="btn-pm-icon"><span class="notion-menu-item-left"><i class="fa-regular fa-face-smile"></i><span>${notionState.icon ? 'Change icon' : 'Add icon'}</span></span></button>
+      <button type="button" class="notion-menu-item" id="btn-pm-cat"><span class="notion-menu-item-left"><i class="fa-regular fa-folder"></i><span>Move to folder</span></span></button>
+      ${!notionState.isNew ? `
+        <div class="notion-menu-divider"></div>
+        <button type="button" class="notion-menu-item" id="btn-pm-dup"><span class="notion-menu-item-left"><i class="fa-regular fa-clone"></i><span>Duplicate page</span></span></button>
+        <button type="button" class="notion-menu-item danger" id="btn-pm-trash"><span class="notion-menu-item-left"><i class="fa-solid fa-trash"></i><span>Move to Trash</span></span></button>
+      ` : ''}
+    `;
+
+    pop.querySelectorAll('[data-pick-font]').forEach(b => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        notionState.fontStyle = b.dataset.pickFont;
+        markNotionDirty(false);
+        openNotionPageStyleMenu(anchorEl);
+      });
+    });
+    pop.querySelector('#btn-pm-small-text')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notionState.smallText = !notionState.smallText;
+      markNotionDirty(false);
+      openNotionPageStyleMenu(anchorEl);
+    });
+    pop.querySelector('#btn-pm-full-width')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notionState.fullWidth = !notionState.fullWidth;
+      markNotionDirty(false);
+      openNotionPageStyleMenu(anchorEl);
+    });
+    pop.querySelector('#btn-pm-cover')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pop.classList.add('hidden');
+      const covPop = document.getElementById('notion-cover-popover');
+      if (covPop) {
+        renderNotionCoverGrid();
+        covPop.classList.remove('hidden');
+        positionNotionPopover(covPop, anchorEl, { width: 295, alignRight: true });
+      }
+    });
+    pop.querySelector('#btn-pm-icon')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pop.classList.add('hidden');
+      document.getElementById('btn-choose-item-icon')?.click();
+    });
+    pop.querySelector('#btn-pm-cat')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pop.classList.add('hidden');
+      openNotionCategoryPopover(anchorEl);
+    });
+    pop.querySelector('#btn-pm-dup')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      pop.classList.add('hidden');
+      await duplicateItem(notionState.editingId, { openAfter: true });
+    });
+    pop.querySelector('#btn-pm-trash')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      pop.classList.add('hidden');
+      await moveToTrash(notionState.editingId);
+      switchView(DOM.viewVault);
+    });
+
+    pop.classList.remove('hidden');
+    if (anchorEl) positionNotionPopover(pop, anchorEl, { width: 260, alignRight: true, maxHeight: 420 });
+  }
+
+  // Notion Quick Find / Command Palette (Ctrl+K)
+  function openNotionQuickFind() {
+    const overlay = document.getElementById('notion-quick-find-overlay');
+    const inp = document.getElementById('notion-qf-input');
+    if (!overlay || !inp) return;
+    closeAllNotionPopovers();
+    inp.value = '';
+    notionState.qfIdx = 0;
+    overlay.classList.remove('hidden');
+    renderNotionQuickFindResults('');
+    setTimeout(() => inp.focus({ preventScroll: true }), 30);
+  }
+
+  function closeNotionQuickFind() {
+    document.getElementById('notion-quick-find-overlay')?.classList.add('hidden');
+  }
+
+  function getNotionQuickFindEntries(query = '') {
+    const q = query.trim().toLowerCase();
+    const actions = [
+      { kind: 'action', id: 'new-page', title: 'New Blank Page', sub: 'Create an empty Notion page', iconHtml: '<i class="fa-regular fa-pen-to-square" style="color:var(--accent-purple);"></i>', run: () => openAddModal() },
+      { kind: 'action', id: 'nav-all', title: 'All Vault Pages', sub: 'Switch to All Items view', iconHtml: '<i class="fa-solid fa-vault"></i>', run: () => document.querySelector('.nav-item[data-category="all"]')?.click() },
+      { kind: 'action', id: 'nav-2fa', title: '2FA Authenticator', sub: 'Open live TOTP codes', iconHtml: '<i class="fa-solid fa-shield-halved" style="color:var(--accent-cyan);"></i>', run: () => DOM.navAuth?.click() },
+      { kind: 'action', id: 'nav-audit', title: 'Security Health Audit', sub: 'Check weak & reused passwords', iconHtml: '<i class="fa-solid fa-shield-heart" style="color:#f59e0b;"></i>', run: () => DOM.navSec?.click() },
+      { kind: 'action', id: 'nav-settings', title: 'Settings & GitHub Sync', sub: 'Manage backup & sync', iconHtml: '<i class="fa-solid fa-gear"></i>', run: () => DOM.navSet?.click() }
+    ];
+    const pages = (state.vaultItems || []).filter(i => i && !i.deleted).map(i => ({
+      kind: 'page',
+      id: i.id,
+      title: i.title || 'Untitled',
+      sub: `${getItemCategoryDisplayName(i.type)}${i.username ? ' · ' + i.username : ''}`,
+      iconHtml: getIconHtml(i),
+      run: () => openPreviewModal(i.id)
+    }));
+    const matchedPages = pages.filter(p => !q || p.title.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, 12);
+    const matchedActions = actions.filter(a => !q || a.title.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q));
+    return q ? [...matchedPages, ...matchedActions] : [...matchedActions.slice(0, 2), ...matchedPages.slice(0, 8), ...matchedActions.slice(2)];
+  }
+
+  function renderNotionQuickFindResults(query = '') {
+    const resEl = document.getElementById('notion-qf-results');
+    if (!resEl) return;
+    const entries = getNotionQuickFindEntries(query);
+    if (notionState.qfIdx >= entries.length) notionState.qfIdx = 0;
+
+    if (entries.length === 0) {
+      resEl.innerHTML = '<div class="mention-empty-state">No pages or commands match your search</div>';
+      return;
+    }
+
+    resEl.innerHTML = entries.map((entry, idx) => `
+      <button type="button" class="notion-qf-item ${idx === notionState.qfIdx ? 'active' : ''}" data-qf-idx="${idx}">
+        <div class="mention-suggestion-icon">${entry.iconHtml}</div>
+        <div class="mention-suggestion-meta">
+          <span class="mention-suggestion-title">${escapeHtml(entry.title)}</span>
+          <span class="mention-suggestion-sub">${escapeHtml(entry.sub)}</span>
+        </div>
+        <span class="mention-suggestion-cat">${entry.kind === 'page' ? 'Page' : 'Action'}</span>
+      </button>
+    `).join('');
+
+    resEl.querySelectorAll('[data-qf-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const chosen = entries[parseInt(btn.dataset.qfIdx, 10)];
+        closeNotionQuickFind();
+        if (chosen) chosen.run();
+      });
+    });
+  }
+
+  // --- ITEM CRUD & NOTION BLANK-FIRST MODAL ---
   function openAddModal() {
     if (!DOM.viewItemEdit) return;
-    populateItemTypeDropdown();
-    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Add New Vault Item';
-    if (DOM.itemId) DOM.itemId.value = '';
-    if (DOM.itemForm) DOM.itemForm.reset();
+    closeAllNotionPopovers();
 
-    let defaultType = 'login';
+    let defaultType = 'note';
     if (state.currentCategory && !['all', 'favorite', 'archive', 'trash'].includes(state.currentCategory)) {
       defaultType = state.currentCategory;
     }
 
-    if (DOM.itemType) DOM.itemType.value = defaultType;
-    if (DOM.itemTags) DOM.itemTags.value = '';
-    if (DOM.itemIcon) DOM.itemIcon.value = '';
-    setItemIconValue('', 'Auto');
-    if (DOM.customFieldsContainer) DOM.customFieldsContainer.innerHTML = '';
+    notionState.isNew = true;
+    notionState.dirty = false;
+    notionState.editingId = '';
+    notionState.type = defaultType;
+    notionState.cover = '';
+    notionState.icon = '';
+    notionState.fontStyle = 'sans';
+    notionState.smallText = false;
+    notionState.fullWidth = false;
+    notionState.favorite = false;
+    notionState.starterDismissed = false;
+    notionState.showCategoryProp = false;
+    notionState.tags = [];
+    notionState.properties = [];
+    notionState.blocks = [createNotionBlock('paragraph')];
+
+    if (DOM.itemId) DOM.itemId.value = '';
+    if (DOM.itemTitleInput) {
+      DOM.itemTitleInput.value = '';
+      DOM.itemTitleInput.style.height = 'auto';
+    }
     state.editingLinkedIds = [];
-    renderEditingLinkedChips();
-    closeLinkedItemPopover();
+    syncTagsHiddenInput();
+    setItemCoverValue('');
+    setItemIconValue('', 'Add icon');
+    renderNotionProperties();
+    renderNotionBlocks();
+    renderNotionPageChrome();
     closeMentionAutocomplete();
-    switchCategoryFields(defaultType);
-    if (DOM.itemStrengthBar) DOM.itemStrengthBar.className = 'strength-bar';
-    renderInlineFormLabels([]);
+
     switchView(DOM.viewItemEdit);
+    const scroller = document.querySelector('.content-scroll');
+    if (scroller) scroller.scrollTop = 0;
+    setTimeout(() => DOM.itemTitleInput?.focus({ preventScroll: true }), 40);
   }
 
   function openEditModal(id) {
     const item = state.vaultItems.find(i => i.id === id);
     if (!item || !DOM.viewItemEdit) return;
-    populateItemTypeDropdown();
-    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Edit Vault Item';
-    if (DOM.itemId) DOM.itemId.value = item.id;
-    if (DOM.itemType) DOM.itemType.value = item.type || 'login';
-    if (DOM.itemTitleInput) DOM.itemTitleInput.value = item.title || '';
-    if (DOM.itemUsername) DOM.itemUsername.value = item.username || '';
-    if (DOM.itemEmail) DOM.itemEmail.value = item.email || '';
-    if (DOM.itemMobile) DOM.itemMobile.value = item.mobile || '';
-    if (DOM.itemPassword) DOM.itemPassword.value = item.password || '';
-    if (DOM.itemTotp) DOM.itemTotp.value = item.totp || '';
-    if (DOM.itemUrl) DOM.itemUrl.value = item.url || '';
-    if (DOM.itemBackupCodes) DOM.itemBackupCodes.value = item.backupCodes || '';
-    if (DOM.itemCardholder) DOM.itemCardholder.value = item.cardholder || '';
-    if (DOM.itemCardnumber) DOM.itemCardnumber.value = item.cardnumber || '';
-    if (DOM.itemExp) DOM.itemExp.value = item.exp || '';
-    if (DOM.itemCvv) DOM.itemCvv.value = item.cvv || '';
-    if (DOM.itemBankname) DOM.itemBankname.value = item.bankname || '';
-    if (DOM.itemAccountno) DOM.itemAccountno.value = item.accountno || '';
-    if (DOM.itemIfsc) DOM.itemIfsc.value = item.ifsc || '';
-    if (DOM.itemPin) DOM.itemPin.value = item.pin || '';
-    if (DOM.itemNotes) DOM.itemNotes.value = item.notes || '';
-    if (DOM.itemTags) DOM.itemTags.value = item.tags ? (Array.isArray(item.tags) ? item.tags.map(t => `#${t}`).join(', ') : item.tags) : '';
-    if (DOM.itemIcon) DOM.itemIcon.value = item.icon || '';
-    setItemIconValue(item.icon || '', item.icon ? '' : 'Auto');
-    
-    if (DOM.customFieldsContainer) {
-      DOM.customFieldsContainer.innerHTML = '';
-      if (item.customFields && Array.isArray(item.customFields)) {
-        item.customFields.forEach(cf => {
-          DOM.customFieldsContainer.appendChild(createCustomFieldRow(cf.label, cf.value, cf.isSecret));
+    closeAllNotionPopovers();
+
+    notionState.isNew = false;
+    notionState.dirty = false;
+    notionState.editingId = item.id;
+    notionState.type = item.type || 'login';
+    notionState.cover = item.cover || '';
+    notionState.icon = item.icon || '';
+    notionState.fontStyle = item.fontStyle || 'sans';
+    notionState.smallText = !!item.smallText;
+    notionState.fullWidth = !!item.fullWidth;
+    notionState.favorite = !!item.favorite;
+    notionState.starterDismissed = true;
+    notionState.showCategoryProp = true;
+    notionState.tags = Array.isArray(item.tags)
+      ? item.tags.map(t => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean)
+      : (typeof item.tags === 'string' ? item.tags.split(/[,#\s]+/).map(t => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean) : []);
+
+    // Hydrate only populated structured properties (keep screen ultra clean!)
+    notionState.properties = [];
+    const propFieldKeys = ['username', 'email', 'mobile', 'password', 'totp', 'url', 'backupCodes', 'cardholder', 'cardnumber', 'exp', 'cvv', 'bankname', 'accountno', 'ifsc', 'pin'];
+    propFieldKeys.forEach(key => {
+      if (item[key] && String(item[key]).trim() !== '') {
+        const def = NOTION_PROPERTY_DEFS.find(d => d.key === key);
+        notionState.properties.push({
+          id: 'prop_' + key,
+          key,
+          label: def ? def.label : key,
+          value: String(item[key]),
+          isSecret: !!(def && def.isSecret),
+          revealed: false
         });
       }
+    });
+    if (Array.isArray(item.customFields)) {
+      item.customFields.forEach((cf, i) => {
+        notionState.properties.push({
+          id: 'prop_cf_' + i + '_' + Math.random().toString(36).slice(2, 5),
+          key: 'custom',
+          label: cf.label || 'Custom Field',
+          value: cf.value || '',
+          isSecret: !!cf.isSecret,
+          revealed: false
+        });
+      });
     }
 
+    // Hydrate Notion blocks cleanly
+    if (Array.isArray(item.blocks) && item.blocks.length > 0) {
+      notionState.blocks = item.blocks.map(b => ({ ...b, rows: Array.isArray(b.rows) ? b.rows.map(r => [...r]) : undefined }));
+    } else if (item.notes && item.notes.trim()) {
+      notionState.blocks = item.notes.split(/\n{2,}/).map(chunk => createNotionBlock('paragraph', { text: chunk }));
+    } else {
+      notionState.blocks = [createNotionBlock('paragraph')];
+    }
+
+    if (DOM.itemId) DOM.itemId.value = item.id;
+    if (DOM.itemTitleInput) DOM.itemTitleInput.value = item.title || '';
     state.editingLinkedIds = Array.isArray(item.linkedIds) ? [...item.linkedIds] : [];
-    renderEditingLinkedChips();
-    closeLinkedItemPopover();
+    syncTagsHiddenInput();
+    setItemCoverValue(item.cover || '');
+    setItemIconValue(item.icon || '');
+    renderNotionProperties();
+    renderNotionBlocks();
+    renderNotionPageChrome();
     closeMentionAutocomplete();
 
-    switchCategoryFields(item.type || 'login');
-    if (item.password) updateItemPasswordStrength(item.password);
-    renderInlineFormLabels(item.tags || []);
-
     switchView(DOM.viewItemEdit);
+    const scroller = document.querySelector('.content-scroll');
+    if (scroller) scroller.scrollTop = 0;
+    setTimeout(() => autoResizeNotionTextarea(DOM.itemTitleInput), 20);
   }
 
   function closeModal() {
@@ -5100,96 +7080,104 @@
     if (filePrevModal) filePrevModal.classList.remove('active');
     const labelsModal = document.getElementById('modal-manage-labels');
     if (labelsModal) labelsModal.classList.remove('active');
+    closeAllNotionPopovers();
+    closeNotionQuickFind();
   }
 
-  function switchCategoryFields(type) {
-    const fLogin = document.getElementById('fields-login');
-    const fCard = document.getElementById('fields-card');
-    const fBank = document.getElementById('fields-bank');
-    const fNote = document.getElementById('fields-note');
-
-    const isCard = (type === 'card');
-    const isBank = (type === 'bank');
-    const isNote = (type === 'note');
-    const isLoginOrCustom = (!isCard && !isBank && !isNote);
-
-    if (fLogin) fLogin.classList.toggle('hidden', !isLoginOrCustom);
-    if (fCard) fCard.classList.toggle('hidden', !isCard);
-    if (fBank) fBank.classList.toggle('hidden', !isBank);
-    if (fNote) {
-      fNote.classList.toggle('hidden', !isNote);
-      setTimeout(() => {
-        document.querySelectorAll('textarea.auto-expand').forEach(ta => ta.dispatchEvent(new Event('input')));
-      }, 10);
-    }
-  }
+  function switchCategoryFields() {}
 
   async function handleSaveItem(e) {
     if (e) e.preventDefault();
     if (Date.now() - lastMentionEnterAt < 300) return;
-    const id = DOM.itemId ? DOM.itemId.value : '';
-    const type = DOM.itemType ? DOM.itemType.value : 'login';
-    const title = DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '';
 
-    if (!title) {
-      showToast('Please enter a title for this item!', 'error');
+    const id = notionState.editingId || (DOM.itemId ? DOM.itemId.value : '');
+    const rawTitle = DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '';
+
+    if (!rawTitle && !hasAnyNotionPageContent()) {
+      showToast('Add a title, property, or block first', 'warning');
       if (DOM.itemTitleInput) DOM.itemTitleInput.focus();
       return;
     }
 
-    const rawTags = DOM.itemTags 
-      ? DOM.itemTags.value.split(/[,#\s]+/).map(t => t.trim().toLowerCase()).filter(t => t.length > 0) 
-      : [];
-    
-    // Deduplicate and sanitize tags
-    const cleanTags = Array.from(new Set(rawTags)).filter(t => /^[a-z0-9_-]+$/i.test(t));
-    
+    const title = rawTitle || 'Untitled';
+    const propMap = {};
     const customFields = [];
-    if (DOM.customFieldsContainer) {
-      const rows = DOM.customFieldsContainer.querySelectorAll('.custom-field-row');
-      rows.forEach(row => {
-        const label = row.querySelector('.cf-label').value.trim();
-        const value = row.querySelector('.cf-value').value;
-        const isSecret = row.querySelector('.cf-secret').checked;
-        if (label || value) {
-          customFields.push({ label, value, isSecret });
+
+    notionState.properties.forEach(p => {
+      if (p.key === 'custom') {
+        if ((p.label && p.label.trim()) || (p.value && p.value.trim())) {
+          customFields.push({ label: (p.label || 'Custom').trim(), value: p.value || '', isSecret: !!p.isSecret });
         }
-      });
-    }
+      } else if (p.key !== 'category' && p.key !== 'tags' && p.key !== 'linked') {
+        propMap[p.key] = (p.key === 'password' ? (p.value || '') : (p.value || '').trim());
+      }
+    });
+
+    const blocksToSave = notionState.blocks
+      .filter(b => {
+        if (!b) return false;
+        if (b.type === 'divider' || b.type === 'table') return true;
+        if (b.type === 'toggle') return !!((b.text && b.text.trim()) || (b.body && b.body.trim()));
+        if (b.type === 'bookmark') return !!((b.url && b.url.trim()) || (b.text && b.text.trim()));
+        return !!(b.text && b.text.trim());
+      })
+      .map(b => ({ ...b }));
+
+    // Bridge inline /password and /2fa blocks seamlessly to Health Audit & 2FA Authenticator
+    const firstPassBlk = blocksToSave.find(b => b.type === 'password' && b.text);
+    const firstTotpBlk = blocksToSave.find(b => b.type === 'totp' && b.text);
+    const finalPassword = propMap.password || (firstPassBlk ? firstPassBlk.text : '');
+    const finalTotp = (propMap.totp || (firstTotpBlk ? firstTotpBlk.text : '')).toUpperCase();
+
+    const blocksSummary = blocksToSave
+      .filter(b => b.type !== 'password' && b.type !== 'secret' && b.type !== 'totp')
+      .map(b => (b.type === 'toggle' ? [b.text, b.body].filter(Boolean).join('\n') : (b.text || b.url || '')))
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
+
+    const cleanTags = Array.from(new Set(notionState.tags)).filter(t => /^[a-z0-9_-]+$/i.test(t));
+    const existingItem = id ? state.vaultItems.find(i => i.id === id) : null;
 
     const itemData = {
       id: id || 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-      type: type,
-      title: title,
-      username: DOM.itemUsername ? DOM.itemUsername.value.trim() : '',
-      email: DOM.itemEmail ? DOM.itemEmail.value.trim() : '',
-      mobile: DOM.itemMobile ? DOM.itemMobile.value.trim() : '',
-      password: DOM.itemPassword ? DOM.itemPassword.value : '',
-      totp: DOM.itemTotp ? DOM.itemTotp.value.trim().toUpperCase() : '',
-      url: DOM.itemUrl ? DOM.itemUrl.value.trim() : '',
-      backupCodes: DOM.itemBackupCodes ? DOM.itemBackupCodes.value.trim() : '',
-      cardholder: DOM.itemCardholder ? DOM.itemCardholder.value.trim() : '',
-      cardnumber: DOM.itemCardnumber ? DOM.itemCardnumber.value.trim() : '',
-      exp: DOM.itemExp ? DOM.itemExp.value.trim() : '',
-      cvv: DOM.itemCvv ? DOM.itemCvv.value.trim() : '',
-      bankname: DOM.itemBankname ? DOM.itemBankname.value.trim() : '',
-      accountno: DOM.itemAccountno ? DOM.itemAccountno.value.trim() : '',
-      ifsc: DOM.itemIfsc ? DOM.itemIfsc.value.trim() : '',
-      pin: DOM.itemPin ? DOM.itemPin.value.trim() : '',
-      notes: DOM.itemNotes ? DOM.itemNotes.value.trim() : '',
+      type: notionState.type || 'note',
+      title,
+      username: propMap.username || '',
+      email: propMap.email || '',
+      mobile: propMap.mobile || '',
+      password: finalPassword,
+      totp: finalTotp,
+      url: propMap.url || '',
+      backupCodes: propMap.backupCodes || '',
+      cardholder: propMap.cardholder || '',
+      cardnumber: propMap.cardnumber || '',
+      exp: propMap.exp || '',
+      cvv: propMap.cvv || '',
+      bankname: propMap.bankname || '',
+      accountno: propMap.accountno || '',
+      ifsc: propMap.ifsc || '',
+      pin: propMap.pin || '',
+      notes: blocksSummary,
       tags: cleanTags,
-      icon: DOM.itemIcon ? DOM.itemIcon.value.trim() : (id ? (state.vaultItems.find(i => i.id === id)?.icon || '') : ''),
-      customFields: customFields,
+      icon: notionState.icon || '',
+      customFields,
       linkedIds: Array.isArray(state.editingLinkedIds) ? Array.from(new Set(state.editingLinkedIds)) : [],
-      favorite: id ? (state.vaultItems.find(i => i.id === id)?.favorite || false) : false,
-      archived: id ? (state.vaultItems.find(i => i.id === id)?.archived || false) : false,
-      deleted: id ? (state.vaultItems.find(i => i.id === id)?.deleted || false) : false,
-      orderIndex: id ? (state.vaultItems.find(i => i.id === id)?.orderIndex || 0) : -Date.now(),
+      favorite: !!notionState.favorite,
+      archived: existingItem ? (existingItem.archived || false) : false,
+      deleted: existingItem ? (existingItem.deleted || false) : false,
+      orderIndex: existingItem ? (existingItem.orderIndex || 0) : -Date.now(),
       updatedAt: Date.now(),
-      createdAt: id ? (state.vaultItems.find(i => i.id === id)?.createdAt || Date.now()) : Date.now(),
-      passwordUpdatedAt: id ? (state.vaultItems.find(i => i.id === id)?.passwordUpdatedAt || Date.now()) : Date.now(),
-      passwordHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.passwordHistory || [])] : []
+      createdAt: existingItem ? (existingItem.createdAt || Date.now()) : Date.now(),
+      passwordUpdatedAt: existingItem ? (existingItem.passwordUpdatedAt || Date.now()) : Date.now(),
+      passwordHistory: existingItem ? [...(existingItem.passwordHistory || [])] : []
     };
+
+    if (notionState.cover) itemData.cover = notionState.cover;
+    if (notionState.fontStyle && notionState.fontStyle !== 'sans') itemData.fontStyle = notionState.fontStyle;
+    if (notionState.smallText) itemData.smallText = true;
+    if (notionState.fullWidth) itemData.fullWidth = true;
+    if (blocksToSave.length > 0) itemData.blocks = blocksToSave;
 
     if (id) {
       const idx = state.vaultItems.findIndex(i => i.id === id);
@@ -5201,12 +7189,8 @@
         if (oldItem.password !== itemData.password) {
           itemData.passwordUpdatedAt = Date.now();
           if (oldItem.password) {
-            itemData.passwordHistory.push({
-              password: oldItem.password,
-              date: Date.now()
-            });
+            itemData.passwordHistory.push({ password: oldItem.password, date: Date.now() });
           }
-          // Keep only the last 5 passwords
           if (itemData.passwordHistory.length > 5) {
             itemData.passwordHistory = itemData.passwordHistory.slice(-5);
           }
@@ -5222,6 +7206,7 @@
 
     switchView(DOM.viewVault);
     closeModal();
+    showToast(id ? 'Page updated!' : 'Notion page saved!', 'success');
     await saveVaultToGitHub();
   }
 
@@ -5391,92 +7376,13 @@
   function openManageLabelsModal(itemId) {
     openEditModal(itemId);
     setTimeout(() => {
-      const tagsInput = document.getElementById('item-tags');
-      if (tagsInput) {
-        tagsInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        tagsInput.focus();
-      }
-    }, 150);
+      const anchor = document.getElementById('notion-prop-tags-wrap') || document.getElementById('btn-add-notion-property');
+      if (anchor) openNotionTagsPopover(anchor);
+    }, 100);
   }
 
-  function renderInlineFormLabels(activeTagsInput = []) {
-    const container = document.getElementById('inline-form-labels-container');
-    if (!container) return;
-
-    let activeTags = [];
-    if (Array.isArray(activeTagsInput)) {
-      activeTags = activeTagsInput.map(t => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean);
-    } else if (typeof activeTagsInput === 'string') {
-      activeTags = activeTagsInput.split(/[,#\s]+/).map(t => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean);
-    }
-
-    const allGlobalTags = new Set();
-    state.vaultItems.forEach(i => {
-      if (i && i.tags) {
-        if (Array.isArray(i.tags)) {
-          i.tags.forEach(t => { if (t) allGlobalTags.add(String(t).replace(/^#/, '').trim().toLowerCase()); });
-        } else if (typeof i.tags === 'string') {
-          i.tags.split(/[,#\s]+/).forEach(t => { if (t) allGlobalTags.add(String(t).replace(/^#/, '').trim().toLowerCase()); });
-        }
-      }
-    });
-    activeTags.forEach(t => allGlobalTags.add(t));
-
-    const tagsList = Array.from(allGlobalTags).filter(Boolean);
-    container.innerHTML = '';
-
-    if (tagsList.length === 0) {
-      container.innerHTML = `
-        <span style="font-size:0.78rem; color:var(--text-dim); font-style:italic;">
-          No existing labels. Type a label name above and click "+ Add Label".
-        </span>
-      `;
-      return;
-    }
-
-    tagsList.forEach(tag => {
-      const isAssigned = activeTags.includes(tag);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `badge-pill ${isAssigned ? 'active' : ''}`;
-      btn.style.cssText = `
-        display: inline-flex; align-items: center; gap: 0.35rem;
-        padding: 0.3rem 0.65rem; border-radius: 99px;
-        font-size: 0.78rem; font-weight: 600; cursor: pointer;
-        transition: all 0.15s ease; border: 1px solid ${isAssigned ? 'var(--accent-purple)' : 'rgba(255,255,255,0.12)'};
-        background: ${isAssigned ? 'rgba(139, 92, 246, 0.25)' : 'rgba(255,255,255,0.05)'};
-        color: ${isAssigned ? '#ffffff' : 'var(--text-muted)'};
-      `;
-
-      btn.innerHTML = `
-        ${isAssigned ? '<i class="fa-solid fa-check" style="font-size:0.7rem; color:var(--accent-purple);"></i>' : ''}
-        <span>#${escapeHtml(tag)}</span>
-        <i class="fa-solid fa-xmark btn-del-tag-global" data-tag="${escapeHtml(tag)}" title="Delete label globally" style="font-size:0.7rem; margin-left:0.2rem; color:rgba(255,255,255,0.5);"></i>
-      `;
-
-      btn.addEventListener('click', (e) => {
-        if (e.target.classList.contains('btn-del-tag-global')) {
-          e.stopPropagation();
-          deleteGlobalTag(tag);
-          return;
-        }
-
-        const tagsInput = document.getElementById('item-tags');
-        if (!tagsInput) return;
-
-        let currentInputTags = tagsInput.value.split(/[,#\s]+/).map(t => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean);
-        if (isAssigned) {
-          currentInputTags = currentInputTags.filter(t => t !== tag);
-        } else {
-          if (!currentInputTags.includes(tag)) currentInputTags.push(tag);
-        }
-
-        tagsInput.value = currentInputTags.map(t => `#${t}`).join(', ');
-        renderInlineFormLabels(currentInputTags);
-      });
-
-      container.appendChild(btn);
-    });
+  function renderInlineFormLabels() {
+    renderNotionProperties();
   }
 
   function deleteGlobalTag(tag) {
@@ -5488,13 +7394,12 @@
           item.tags = item.tags.split(/[,#\s]+/).map(t => t.replace(/^#/, '').trim()).filter(t => t && t.toLowerCase() !== tag).join(',');
         }
       });
+      notionState.tags = notionState.tags.filter(t => t !== tag);
+      syncTagsHiddenInput();
+      renderNotionProperties();
       renderVault();
       saveVaultToGitHub();
       showToast(`Label #${tag} deleted globally`, 'success');
-
-      const tagsInput = document.getElementById('item-tags');
-      const currentVal = tagsInput ? tagsInput.value : '';
-      renderInlineFormLabels(currentVal);
     }
   }
 
@@ -6095,16 +8000,41 @@
         const popover = document.getElementById('icon-picker-popover');
         if (popover) popover.classList.add('hidden');
       }
-      if (!e.target.closest('#btn-choose-item-icon') && !e.target.closest('#item-icon-popover')) {
+      if (!e.target.closest('#btn-choose-item-icon') && !e.target.closest('#notion-page-icon-slot') && !e.target.closest('#item-icon-popover')) {
         const itemPopover = document.getElementById('item-icon-popover');
         if (itemPopover) itemPopover.classList.add('hidden');
+      }
+      if (!e.target.closest('#btn-add-cover') && !e.target.closest('#btn-change-cover') && !e.target.closest('#notion-cover-popover')) {
+        document.getElementById('notion-cover-popover')?.classList.add('hidden');
+      }
+      if (!e.target.closest('#btn-add-notion-property') && !e.target.closest('#notion-property-popover')) {
+        document.getElementById('notion-property-popover')?.classList.add('hidden');
+      }
+      if (!e.target.closest('#btn-notion-category-pill') && !e.target.closest('#btn-prop-category-trigger') && !e.target.closest('#notion-category-popover')) {
+        document.getElementById('notion-category-popover')?.classList.add('hidden');
+      }
+      if (!e.target.closest('#notion-prop-tags-wrap') && !e.target.closest('#notion-tags-popover')) {
+        document.getElementById('notion-tags-popover')?.classList.add('hidden');
+      }
+      if (!e.target.closest('#btn-notion-page-menu') && !e.target.closest('#notion-page-menu-popover')) {
+        document.getElementById('notion-page-menu-popover')?.classList.add('hidden');
+      }
+      if (!e.target.closest('.notion-gutter-add') && !e.target.closest('#btn-insert-block-bottom') && !e.target.closest('#notion-slash-menu')) {
+        const sPop = document.getElementById('notion-slash-menu');
+        if (sPop && !e.target.classList?.contains('notion-block-textarea')) {
+          sPop.classList.add('hidden');
+          notionState.slash = null;
+        }
+      }
+      if (!e.target.closest('.notion-gutter-drag') && !e.target.closest('#notion-block-menu')) {
+        document.getElementById('notion-block-menu')?.classList.add('hidden');
       }
       if (!e.target.closest('#btn-open-linked-item-picker') && !e.target.closest('#linked-item-popover')) {
         closeLinkedItemPopover();
       }
       if (!e.target.closest('#mention-autocomplete-popover') &&
-          e.target !== DOM.itemNotes &&
-          !e.target.classList?.contains('cf-value')) {
+          !e.target.classList?.contains('notion-block-textarea') &&
+          !e.target.classList?.contains('notion-prop-input')) {
         closeMentionAutocomplete();
       }
     });
@@ -6118,6 +8048,7 @@
     if (btnOpenLinkedPicker && linkedPopover) {
       btnOpenLinkedPicker.addEventListener('click', (e) => {
         e.stopPropagation();
+        closeAllNotionPopovers('linked-item-popover');
         const isHidden = linkedPopover.classList.toggle('hidden');
         if (!isHidden) {
           renderLinkedItemOptions('');
@@ -6135,76 +8066,198 @@
       linkedSearch.addEventListener('input', (e) => renderLinkedItemOptions(e.target.value));
     }
 
-    // Floating @Mention Autocomplete bindings (Notes & non-secret Custom Fields)
-    const handleMentionKeydown = (e) => {
-      const pop = document.getElementById('mention-autocomplete-popover');
-      if (!pop || pop.classList.contains('hidden')) return;
-
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (mentionState.results.length > 0) {
-          mentionState.activeIdx = (mentionState.activeIdx + 1) % mentionState.results.length;
-          renderMentionAutocomplete();
-        }
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (mentionState.results.length > 0) {
-          mentionState.activeIdx = (mentionState.activeIdx - 1 + mentionState.results.length) % mentionState.results.length;
-          renderMentionAutocomplete();
-        }
-      } else if (e.key === 'Enter' || e.key === 'Tab') {
-        if (mentionState.results.length > 0) {
-          e.preventDefault();
-          e.stopPropagation();
-          lastMentionEnterAt = Date.now();
-          const chosen = mentionState.results[mentionState.activeIdx] || mentionState.results[0];
-          if (chosen) insertSelectedMention(chosen);
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMentionAutocomplete();
-      }
-    };
-
-    if (DOM.itemNotes) {
-      DOM.itemNotes.addEventListener('input', () => handleMentionInputCheck(DOM.itemNotes));
-      DOM.itemNotes.addEventListener('click', () => handleMentionInputCheck(DOM.itemNotes));
-      DOM.itemNotes.addEventListener('blur', () => {
-        setTimeout(() => {
-          if (document.activeElement !== DOM.itemNotes) closeMentionAutocomplete();
-        }, 160);
-      });
-      DOM.itemNotes.addEventListener('keydown', handleMentionKeydown, true);
-    }
-
-    if (DOM.customFieldsContainer) {
-      DOM.customFieldsContainer.addEventListener('input', (e) => {
-        if (e.target.classList?.contains('cf-value')) handleMentionInputCheck(e.target);
-      });
-      DOM.customFieldsContainer.addEventListener('click', (e) => {
-        if (e.target.classList?.contains('cf-value')) handleMentionInputCheck(e.target);
-      });
-      DOM.customFieldsContainer.addEventListener('keydown', (e) => {
-        if (e.target.classList?.contains('cf-value')) handleMentionKeydown(e);
-      }, true);
-      DOM.customFieldsContainer.addEventListener('focusout', (e) => {
-        if (!e.target.classList?.contains('cf-value')) return;
-        const targetEl = e.target;
-        setTimeout(() => {
-          if (document.activeElement !== targetEl) closeMentionAutocomplete();
-        }, 160);
-      });
-    }
-
     const itemEditBody = document.querySelector('#view-item-edit .item-edit-body');
     if (itemEditBody) {
       itemEditBody.addEventListener('scroll', () => {
         closeMentionAutocomplete();
         closeLinkedItemPopover();
       }, { passive: true });
+    }
+
+    // --- NOTION PAGE CANVAS CONTROLS ---
+    if (DOM.itemTitleInput) {
+      DOM.itemTitleInput.addEventListener('input', () => {
+        autoResizeNotionTextarea(DOM.itemTitleInput);
+        markNotionDirty(false);
+        renderNotionPageChrome();
+      });
+      DOM.itemTitleInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          notionState.starterDismissed = true;
+          renderNotionPageChrome();
+          focusNotionBlock(0, 'start');
+        }
+      });
+    }
+
+    document.getElementById('btn-notion-favorite')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notionState.favorite = !notionState.favorite;
+      markNotionDirty(false);
+    });
+
+    document.getElementById('btn-notion-page-menu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = document.getElementById('notion-page-menu-popover');
+      if (pop && !pop.classList.contains('hidden')) {
+        pop.classList.add('hidden');
+        return;
+      }
+      openNotionPageStyleMenu(e.currentTarget);
+    });
+
+    document.getElementById('notion-page-menu-popover')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-slash-menu')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-block-menu')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-category-popover')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-tags-popover')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-property-popover')?.addEventListener('click', e => e.stopPropagation());
+    document.getElementById('notion-cover-popover')?.addEventListener('click', e => e.stopPropagation());
+
+    document.getElementById('btn-add-notion-property')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = document.getElementById('notion-property-popover');
+      if (pop && !pop.classList.contains('hidden')) {
+        pop.classList.add('hidden');
+        return;
+      }
+      openNotionPropertyPopover(e.currentTarget);
+    });
+
+    document.getElementById('notion-property-search')?.addEventListener('input', (e) => {
+      openNotionPropertyPopover(document.getElementById('btn-add-notion-property'), e.target.value);
+    });
+
+    document.getElementById('btn-notion-category-pill')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openNotionCategoryPopover(e.currentTarget);
+    });
+
+    const addNotionTagFromInput = () => {
+      const inp = document.getElementById('notion-tag-new-input');
+      if (!inp) return;
+      const raw = inp.value.split(/[,#\s]+/).map(t => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean);
+      raw.forEach(t => {
+        if (/^[a-z0-9_-]+$/i.test(t) && !notionState.tags.includes(t)) notionState.tags.push(t);
+      });
+      inp.value = '';
+      syncTagsHiddenInput();
+      renderNotionProperties();
+      openNotionTagsPopover(document.getElementById('notion-prop-tags-wrap') || document.getElementById('btn-add-notion-property'));
+      markNotionDirty(true);
+    };
+    document.getElementById('btn-notion-tag-create')?.addEventListener('click', addNotionTagFromInput);
+    document.getElementById('notion-tag-new-input')?.addEventListener('input', () => {
+      openNotionTagsPopover(document.getElementById('notion-prop-tags-wrap') || document.getElementById('btn-add-notion-property'));
+    });
+    document.getElementById('notion-tag-new-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addNotionTagFromInput();
+      }
+    });
+
+    // Cover actions
+    const openCoverPickerFromBtn = (btnEl) => {
+      const pop = document.getElementById('notion-cover-popover');
+      if (!pop) return;
+      closeAllNotionPopovers('notion-cover-popover');
+      renderNotionCoverGrid();
+      pop.classList.remove('hidden');
+      positionNotionPopover(pop, btnEl, { width: 295 });
+    };
+    document.getElementById('btn-add-cover')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCoverPickerFromBtn(e.currentTarget);
+    });
+    document.getElementById('btn-change-cover')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCoverPickerFromBtn(e.currentTarget);
+    });
+    const clearCoverHandler = (e) => {
+      e.stopPropagation();
+      setItemCoverValue('');
+      markNotionDirty(true);
+      document.getElementById('notion-cover-popover')?.classList.add('hidden');
+    };
+    document.getElementById('btn-remove-cover')?.addEventListener('click', clearCoverHandler);
+    document.getElementById('btn-clear-cover-pop')?.addEventListener('click', clearCoverHandler);
+
+    // Starter Templates strip
+    document.querySelectorAll('.notion-starter-pill[data-template]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyNotionStarterTemplate(btn.dataset.template);
+      });
+    });
+
+    // Tail empty click & bottom Add block trigger
+    document.getElementById('notion-canvas-tail')?.addEventListener('click', () => {
+      if (notionState.blocks.length === 0) notionState.blocks.push(createNotionBlock('paragraph'));
+      const lastIdx = notionState.blocks.length - 1;
+      const last = notionState.blocks[lastIdx];
+      if (last && (last.type !== 'paragraph' || (last.text || '').trim())) {
+        notionState.blocks.push(createNotionBlock('paragraph'));
+        renderNotionBlocks();
+        focusNotionBlock(notionState.blocks.length - 1, 'start');
+      } else {
+        focusNotionBlock(lastIdx, 'end');
+      }
+    });
+
+    document.getElementById('btn-insert-block-bottom')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (notionState.blocks.length === 0) notionState.blocks.push(createNotionBlock('paragraph'));
+      openNotionSlashMenu(notionState.blocks.length - 1, e.currentTarget, { mode: 'gutter' });
+    });
+
+    // Quick Find Modal bindings
+    document.getElementById('btn-sidebar-quick-find')?.addEventListener('click', () => {
+      if (typeof closeMobileMenu === 'function') closeMobileMenu();
+      openNotionQuickFind();
+    });
+    document.getElementById('btn-quick-find-trigger')?.addEventListener('click', openNotionQuickFind);
+    document.getElementById('btn-sidebar-new-page')?.addEventListener('click', () => {
+      if (typeof closeMobileMenu === 'function') closeMobileMenu();
+      openAddModal();
+    });
+    const qfOverlay = document.getElementById('notion-quick-find-overlay');
+    const qfInput = document.getElementById('notion-qf-input');
+    if (qfOverlay) {
+      qfOverlay.addEventListener('click', (e) => {
+        if (e.target === qfOverlay) closeNotionQuickFind();
+      });
+    }
+    if (qfInput) {
+      qfInput.addEventListener('input', (e) => {
+        notionState.qfIdx = 0;
+        renderNotionQuickFindResults(e.target.value);
+      });
+      qfInput.addEventListener('keydown', (e) => {
+        const entries = getNotionQuickFindEntries(qfInput.value);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (entries.length > 0) {
+            notionState.qfIdx = (notionState.qfIdx + 1) % entries.length;
+            renderNotionQuickFindResults(qfInput.value);
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (entries.length > 0) {
+            notionState.qfIdx = (notionState.qfIdx - 1 + entries.length) % entries.length;
+            renderNotionQuickFindResults(qfInput.value);
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = entries[notionState.qfIdx] || entries[0];
+          closeNotionQuickFind();
+          if (chosen) chosen.run();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeNotionQuickFind();
+        }
+      });
     }
 
     const btnCloseMoveModal = document.getElementById('btn-close-move-modal');
@@ -6242,92 +8295,68 @@
 
     if (DOM.btnDangerWipe) DOM.btnDangerWipe.addEventListener('click', wipeVaultData);
 
-    const btnAddInlineFormTag = document.getElementById('btn-add-inline-form-tag');
-    if (btnAddInlineFormTag) {
-      btnAddInlineFormTag.addEventListener('click', () => {
-        const tagsInput = document.getElementById('item-tags');
-        if (!tagsInput) return;
-        const raw = tagsInput.value.trim();
-        let currentTags = raw.split(/[,#\s]+/).map(t => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean);
-        tagsInput.value = currentTags.map(t => `#${t}`).join(', ');
-        renderInlineFormLabels(currentTags);
-      });
-    }
-
-    const tagsInputEl = document.getElementById('item-tags');
-    if (tagsInputEl) {
-      tagsInputEl.addEventListener('input', () => {
-        const raw = tagsInputEl.value;
-        const currentTags = raw.split(/[,#\s]+/).map(t => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean);
-        renderInlineFormLabels(currentTags);
-      });
-    }
-
     const btnChooseItemIcon = document.getElementById('btn-choose-item-icon');
+    const pageIconSlot = document.getElementById('notion-page-icon-slot');
     const itemIconPopover = document.getElementById('item-icon-popover');
     const itemIconSearch = document.getElementById('item-icon-search');
     const btnResetItemIcon = document.getElementById('btn-reset-item-icon');
+    const btnRandomItemIcon = document.getElementById('btn-random-item-icon');
 
-    const positionItemIconPopover = () => {
-      if (!btnChooseItemIcon || !itemIconPopover) return;
-      const rect = btnChooseItemIcon.getBoundingClientRect();
-      const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
-      const topBound = (headerRect ? headerRect.bottom : 0) + 8;
-      const popW = Math.min(290, window.innerWidth - 24);
-      itemIconPopover.style.position = 'fixed';
-      itemIconPopover.style.width = `${popW}px`;
-      itemIconPopover.style.right = 'auto';
-      itemIconPopover.style.zIndex = '10005';
-
-      let left = rect.right - popW;
-      if (left < 12) left = Math.max(12, rect.left);
-      if (left + popW > window.innerWidth - 12) {
-        left = Math.max(12, window.innerWidth - popW - 12);
-      }
-      itemIconPopover.style.left = `${left}px`;
-
-      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
-      const spaceAbove = Math.max(0, rect.top - topBound - 6);
-      const iconGrid = document.getElementById('item-icon-grid');
-
-      if (spaceBelow >= 175 || spaceBelow >= spaceAbove) {
-        itemIconPopover.style.top = `${Math.round(rect.bottom + 6)}px`;
-        itemIconPopover.style.bottom = 'auto';
-        const avail = Math.max(120, spaceBelow);
-        itemIconPopover.style.maxHeight = `${Math.min(320, avail)}px`;
-        if (iconGrid) iconGrid.style.maxHeight = `${Math.min(210, Math.max(76, avail - 92))}px`;
-      } else {
-        itemIconPopover.style.top = 'auto';
-        itemIconPopover.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
-        const avail = Math.max(120, spaceAbove);
-        itemIconPopover.style.maxHeight = `${Math.min(320, avail)}px`;
-        if (iconGrid) iconGrid.style.maxHeight = `${Math.min(210, Math.max(76, avail - 92))}px`;
+    const togglePageIconPopover = (anchorEl) => {
+      if (!itemIconPopover || !anchorEl) return;
+      closeAllNotionPopovers('item-icon-popover');
+      const isHidden = itemIconPopover.classList.toggle('hidden');
+      if (!isHidden) {
+        renderItemIconGrid();
+        positionNotionPopover(itemIconPopover, anchorEl, { width: 300 });
+        if (itemIconSearch) {
+          itemIconSearch.value = '';
+          setTimeout(() => itemIconSearch.focus({ preventScroll: true }), 40);
+        }
       }
     };
 
     if (btnChooseItemIcon && itemIconPopover) {
       btnChooseItemIcon.addEventListener('click', (e) => {
         e.stopPropagation();
-        const isHidden = itemIconPopover.classList.toggle('hidden');
-        if (!isHidden) {
-          renderItemIconGrid();
-          positionItemIconPopover();
-          if (itemIconSearch) {
-            itemIconSearch.value = '';
-            setTimeout(() => itemIconSearch.focus({ preventScroll: true }), 50);
-          }
-        }
+        togglePageIconPopover(btnChooseItemIcon);
+      });
+    }
+    if (pageIconSlot && itemIconPopover) {
+      pageIconSlot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePageIconPopover(pageIconSlot);
       });
     }
 
     if (itemIconPopover) {
       itemIconPopover.addEventListener('click', (e) => e.stopPropagation());
+      itemIconPopover.querySelectorAll('.notion-pop-tab').forEach(tabBtn => {
+        tabBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          notionState.iconTab = tabBtn.dataset.iconTab || 'emoji';
+          renderItemIconGrid(itemIconSearch ? itemIconSearch.value : '');
+        });
+      });
+    }
+
+    if (btnRandomItemIcon) {
+      btnRandomItemIcon.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pick = NOTION_EMOJI_ICONS[Math.floor(Math.random() * NOTION_EMOJI_ICONS.length)];
+        if (pick) {
+          setItemIconValue(`emoji:${pick.e}`, 'Icon');
+          markNotionDirty(true);
+        }
+        itemIconPopover?.classList.add('hidden');
+      });
     }
 
     if (btnResetItemIcon) {
       btnResetItemIcon.addEventListener('click', (e) => {
         e.stopPropagation();
-        setItemIconValue('', 'Auto');
+        setItemIconValue('', 'Add icon');
+        markNotionDirty(true);
         if (itemIconPopover) itemIconPopover.classList.add('hidden');
       });
     }
@@ -6512,9 +8541,7 @@
       }
       document.querySelectorAll('.card-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
-      const itemPop = document.getElementById('item-icon-popover');
-      if (itemPop) itemPop.classList.add('hidden');
-      closeLinkedItemPopover();
+      closeAllNotionPopovers();
       closeMentionAutocomplete();
       closeInlineCreateCategoryPanel();
     };
@@ -6528,9 +8555,8 @@
     }
 
 
-    const allSidebarButtons = document.querySelectorAll('.sidebar-nav .nav-item');
     function setActiveSidebarButton(targetBtn) {
-      allSidebarButtons.forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
       if (targetBtn) targetBtn.classList.add('active');
     }
 
@@ -6617,20 +8643,30 @@
       });
     }
 
+    const setActiveViewModeBtn = (mode) => {
+      state.currentViewMode = mode;
+      DOM.btnViewGrid?.classList.toggle('active', mode === 'grid');
+      DOM.btnViewList?.classList.toggle('active', mode === 'list');
+      DOM.btnViewTable?.classList.toggle('active', mode === 'table');
+    };
+
     if (DOM.btnViewGrid) {
       DOM.btnViewGrid.addEventListener('click', async () => {
-        state.currentViewMode = 'grid';
-        DOM.btnViewGrid.classList.add('active');
-        if (DOM.btnViewList) DOM.btnViewList.classList.remove('active');
+        setActiveViewModeBtn('grid');
         await renderVault();
       });
     }
 
     if (DOM.btnViewList) {
       DOM.btnViewList.addEventListener('click', async () => {
-        state.currentViewMode = 'list';
-        DOM.btnViewList.classList.add('active');
-        if (DOM.btnViewGrid) DOM.btnViewGrid.classList.remove('active');
+        setActiveViewModeBtn('list');
+        await renderVault();
+      });
+    }
+
+    if (DOM.btnViewTable) {
+      DOM.btnViewTable.addEventListener('click', async () => {
+        setActiveViewModeBtn('table');
         await renderVault();
       });
     }
@@ -6720,9 +8756,7 @@
       document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       const bulkMoveFlyout = document.getElementById('bulk-move-flyout');
       if (bulkMoveFlyout) bulkMoveFlyout.classList.add('hidden');
-      const itemIconPop = document.getElementById('item-icon-popover');
-      if (itemIconPop) itemIconPop.classList.add('hidden');
-      closeLinkedItemPopover();
+      closeAllNotionPopovers();
       closeMentionAutocomplete();
       document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
         w.classList.remove('open');
@@ -6746,11 +8780,27 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const qf = document.getElementById('notion-quick-find-overlay');
+        if (qf && !qf.classList.contains('hidden')) closeNotionQuickFind();
+        else openNotionQuickFind();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (DOM.viewItemEdit && DOM.viewItemEdit.classList.contains('active')) {
+          e.preventDefault();
+          handleSaveItem(e);
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === '/') {
         e.preventDefault();
         if (DOM.searchInput) DOM.searchInput.focus();
       }
       if (e.key === 'Escape') {
+        closeAllNotionPopovers();
+        closeNotionQuickFind();
         const activeModals = document.querySelectorAll('.modal-overlay.active');
         if (activeModals.length > 0) closeModal();
       }
