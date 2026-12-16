@@ -971,77 +971,349 @@
     }
   }
 
-  async function syncVaultToGitHub(silent = false) {
-    const token = localStorage.getItem('cipher_gh_token');
-    if (!token) return;
+  function encodeUtf8Base64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return window.btoa(binary);
+  }
 
-    try {
-      const username = localStorage.getItem('cipher_gh_username') || 'sachinmandawi';
-      const repoName = 'panthernote-db';
-      const filePath = 'vault.json';
+  function decodeUtf8Base64(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    const binary = window.atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
 
-      // 1. Get existing file sha if not already known
-      let sha = state.fileSha;
-      const getRes = await fetch(`https://api.github.com/repos/${username}/${repoName}/contents/${filePath}`, {
+  function getItemVersionTime(item) {
+    if (!item) return 0;
+    return Math.max(
+      getTimeVal(item.updatedAt),
+      getTimeVal(item.deletedAt),
+      getTimeVal(item.createdAt)
+    );
+  }
+
+  function normalizeSyncItem(item) {
+    if (!item || typeof item !== 'object') return item;
+    const copy = { ...item };
+    if (typeof copy.tags === 'string') {
+      copy.tags = copy.tags.split(/[,#\s]+/).map(t => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean);
+    } else if (!Array.isArray(copy.tags)) {
+      copy.tags = [];
+    }
+    if (!Array.isArray(copy.customFields)) copy.customFields = [];
+    if (!Array.isArray(copy.linkedIds)) copy.linkedIds = [];
+    return copy;
+  }
+
+  function mergeVaultStates(localItems, localCats, localOrders, remoteData) {
+    const remoteItems = Array.isArray(remoteData?.items) ? remoteData.items.map(normalizeSyncItem) : [];
+    const remoteCats = Array.isArray(remoteData?.categories)
+      ? remoteData.categories
+      : (Array.isArray(remoteData?.customCategories) ? remoteData.customCategories : []);
+    const remoteOrders = (remoteData?.customOrders && typeof remoteData.customOrders === 'object')
+      ? remoteData.customOrders
+      : {};
+
+    const itemMap = new Map();
+    remoteItems.forEach(ri => {
+      if (ri && ri.id !== undefined && ri.id !== null) {
+        itemMap.set(String(ri.id), ri);
+      }
+    });
+    (localItems || []).map(normalizeSyncItem).forEach(li => {
+      if (!li || li.id === undefined || li.id === null) return;
+      const key = String(li.id);
+      const existing = itemMap.get(key);
+      if (!existing || getItemVersionTime(li) >= getItemVersionTime(existing)) {
+        itemMap.set(key, li);
+      }
+    });
+
+    const catMap = new Map();
+    remoteCats.forEach(rc => {
+      if (rc && rc.id !== undefined && rc.id !== null) catMap.set(String(rc.id), { ...rc });
+    });
+    (localCats || []).forEach(lc => {
+      if (!lc || lc.id === undefined || lc.id === null) return;
+      const key = String(lc.id);
+      const existing = catMap.get(key);
+      if (!existing || getTimeVal(lc.updatedAt || lc.createdAt) >= getTimeVal(existing.updatedAt || existing.createdAt)) {
+        catMap.set(key, { ...lc });
+      }
+    });
+
+    const mergedOrders = {};
+    const allOrderKeys = new Set([...Object.keys(remoteOrders), ...Object.keys(localOrders || {})]);
+    allOrderKeys.forEach(k => {
+      const lArr = Array.isArray(localOrders?.[k]) ? localOrders[k].map(String) : [];
+      const rArr = Array.isArray(remoteOrders?.[k]) ? remoteOrders[k].map(String) : [];
+      mergedOrders[k] = Array.from(new Set([...lArr, ...rArr]));
+    });
+
+    const mergedItems = Array.from(itemMap.values());
+    const mergedCats = Array.from(catMap.values());
+
+    const remoteFingerprint = JSON.stringify({ items: remoteItems, categories: remoteCats, customOrders: remoteOrders });
+    const mergedFingerprint = JSON.stringify({ items: mergedItems, categories: mergedCats, customOrders: mergedOrders });
+    const localFingerprint = JSON.stringify({
+      items: (localItems || []).map(normalizeSyncItem),
+      categories: localCats || [],
+      customOrders: localOrders || {}
+    });
+
+    return {
+      items: mergedItems,
+      categories: mergedCats,
+      customOrders: mergedOrders,
+      hasRemoteDiff: mergedFingerprint !== remoteFingerprint,
+      hasLocalChanges: mergedFingerprint !== localFingerprint
+    };
+  }
+
+  async function resolveGitHubSyncIdentity(token) {
+    let username = localStorage.getItem('cipher_gh_username');
+    if (username) return username;
+
+    const userRes = await fetch('https://api.github.com/user', {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github.v3+json'
+      },
+      cache: 'no-store'
+    });
+    if (!userRes.ok) {
+      throw new Error(`GitHub auth failed (HTTP ${userRes.status})`);
+    }
+    const userData = await userRes.json();
+    username = userData.login;
+    if (username) {
+      localStorage.setItem('cipher_gh_username', username);
+      updateGitHubSyncStatusUI();
+    }
+    return username;
+  }
+
+  async function fetchPlainRemoteVault(token, username) {
+    const url = `https://api.github.com/repos/${username}/panthernote-db/contents/vault.json?nocache=${Date.now()}`;
+    const getRes = await fetch(url, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github.v3+json'
+      },
+      cache: 'no-store'
+    });
+
+    if (getRes.status === 404) {
+      return { exists: false, sha: null, data: null };
+    }
+    if (!getRes.ok) {
+      throw new Error(`GitHub fetch failed (HTTP ${getRes.status})`);
+    }
+
+    const fileData = await getRes.json();
+    let contentStr = '';
+    if (fileData.content && fileData.content.trim() !== '') {
+      contentStr = decodeUtf8Base64(fileData.content);
+    } else if (fileData.sha) {
+      const blobRes = await fetch(`https://api.github.com/repos/${username}/panthernote-db/git/blobs/${fileData.sha}?nocache=${Date.now()}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Accept': 'application/vnd.github.v3+json'
-        }
+        },
+        cache: 'no-store'
       });
+      if (!blobRes.ok) throw new Error(`GitHub blob fetch failed (HTTP ${blobRes.status})`);
+      const blobData = await blobRes.json();
+      contentStr = decodeUtf8Base64(blobData.content);
+    }
 
-      if (getRes.ok) {
-        const fileData = await getRes.json();
-        sha = fileData.sha;
-        state.fileSha = sha;
-      }
+    let parsed = null;
+    if (contentStr && contentStr.trim()) {
+      parsed = JSON.parse(contentStr);
+    }
+    return { exists: true, sha: fileData.sha, data: parsed };
+  }
 
-      // 2. Prepare payload
-      const vaultPayload = {
-        version: '1.0.0',
-        updatedAt: Date.now(),
-        items: state.vaultItems || [],
-        categories: state.customCategories || [],
-        customOrders: state.customOrders || {}
-      };
+  let syncQueue = Promise.resolve();
 
-      const contentStr = JSON.stringify(vaultPayload, null, 2);
-      const contentBase64 = btoa(unescape(encodeURIComponent(contentStr)));
+  function syncVaultToGitHub(silent = false, options = {}) {
+    const task = syncQueue.then(() => executeSyncVault(silent, options));
+    syncQueue = task.catch(() => {});
+    return task;
+  }
 
-      const putRes = await fetch(`https://api.github.com/repos/${username}/${repoName}/contents/${filePath}`, {
-        method: 'PUT',
+  async function executeSyncVault(silent = false, options = {}) {
+    const token = localStorage.getItem('cipher_gh_token');
+    if (!token) return { ok: false, reason: 'no_token' };
+
+    const mode = options.mode === 'push' ? 'push' : 'merge';
+
+    try {
+      const username = await resolveGitHubSyncIdentity(token);
+      if (!username) throw new Error('Unable to resolve GitHub account');
+
+      const repoCheck = await fetch(`https://api.github.com/repos/${username}/panthernote-db`, {
         headers: {
           'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github.v3+json',
-          'Content-Type': 'application/json'
+          'Accept': 'application/vnd.github.v3+json'
         },
-        body: JSON.stringify({
-          message: `vault sync: ${new Date().toISOString()}`,
-          content: contentBase64,
-          sha: sha || undefined
-        })
+        cache: 'no-store'
       });
-
-      if (putRes.ok) {
-        const putData = await putRes.json();
-        if (putData && putData.content) state.fileSha = putData.content.sha;
-        updateLastSyncTimeUI();
-        if (!silent) showToast('Synced to GitHub successfully!', 'success');
+      if (repoCheck.status === 404) {
+        const createRes = await fetch('https://api.github.com/user/repos', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: 'panthernote-db',
+            description: 'PantherNote Encrypted Password & Vault Database',
+            private: true,
+            auto_init: true
+          })
+        });
+        if (!createRes.ok) throw new Error(`Failed to create panthernote-db (HTTP ${createRes.status})`);
       }
+
+      const attemptSync = async (isRetry = false) => {
+        const remote = await fetchPlainRemoteVault(token, username);
+        if (remote.sha) state.fileSha = remote.sha;
+
+        if (mode === 'merge' && remote.exists && remote.data && remote.data.vault && remote.data.salt && !Array.isArray(remote.data.items)) {
+          if (!silent) showToast('Remote vault.json uses encrypted master-key format.', 'warning');
+          return { ok: false, reason: 'encrypted_format' };
+        }
+
+        const localItems = Array.isArray(state.vaultItems) ? state.vaultItems : [];
+        const localCats = Array.isArray(state.customCategories) ? state.customCategories : [];
+        const localOrders = state.customOrders || {};
+
+        let itemsToPush = localItems;
+        let catsToPush = localCats;
+        let ordersToPush = localOrders;
+        let shouldPush = true;
+
+        if (mode === 'merge' && remote.exists && remote.data && Array.isArray(remote.data.items)) {
+          if (localItems.length === 0 && localCats.length === 0) {
+            state.vaultItems = remote.data.items.map(normalizeSyncItem);
+            state.customCategories = Array.isArray(remote.data.categories)
+              ? remote.data.categories
+              : (Array.isArray(remote.data.customCategories) ? remote.data.customCategories : []);
+            state.customOrders = (remote.data.customOrders && typeof remote.data.customOrders === 'object')
+              ? remote.data.customOrders
+              : {};
+            saveLocalData();
+            await renderVault();
+            if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
+            shouldPush = false;
+            localStorage.setItem('cipher_last_sync_at', String(Date.now()));
+            updateLastSyncTimeUI();
+            updateGitHubSyncStatusUI();
+            if (!silent) {
+              showToast(`Synced! Loaded ${state.vaultItems.length} item(s) from GitHub`, 'success');
+            }
+            return { ok: true, pulled: true, count: state.vaultItems.length };
+          }
+
+          const merged = mergeVaultStates(localItems, localCats, localOrders, remote.data);
+          itemsToPush = merged.items;
+          catsToPush = merged.categories;
+          ordersToPush = merged.customOrders;
+
+          if (merged.hasLocalChanges) {
+            state.vaultItems = merged.items;
+            state.customCategories = merged.categories;
+            state.customOrders = merged.customOrders;
+            saveLocalData();
+            await renderVault();
+            if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
+          }
+
+          shouldPush = merged.hasRemoteDiff;
+        }
+
+        if (!shouldPush) {
+          localStorage.setItem('cipher_last_sync_at', String(Date.now()));
+          updateLastSyncTimeUI();
+          updateGitHubSyncStatusUI();
+          if (!silent) showToast('Vault is already up to date with GitHub!', 'success');
+          return { ok: true, upToDate: true };
+        }
+
+        const vaultPayload = {
+          version: '1.0.0',
+          updatedAt: Date.now(),
+          items: itemsToPush,
+          categories: catsToPush,
+          customOrders: ordersToPush
+        };
+
+        const contentStr = JSON.stringify(vaultPayload, null, 2);
+        const contentBase64 = encodeUtf8Base64(contentStr);
+
+        const putRes = await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            message: `vault sync: ${new Date().toISOString()}`,
+            content: contentBase64,
+            sha: remote.sha || undefined
+          })
+        });
+
+        if (putRes.status === 409 && !isRetry) {
+          return await attemptSync(true);
+        }
+        if (!putRes.ok) {
+          throw new Error(`GitHub Save HTTP ${putRes.status}`);
+        }
+
+        const putData = await putRes.json();
+        if (putData && putData.content && putData.content.sha) {
+          state.fileSha = putData.content.sha;
+        }
+        localStorage.setItem('cipher_last_sync_at', String(Date.now()));
+        updateLastSyncTimeUI();
+        updateGitHubSyncStatusUI();
+        if (!silent) showToast('Synced to GitHub successfully!', 'success');
+        return { ok: true, pushed: true, count: itemsToPush.length };
+      };
+
+      return await attemptSync(false);
     } catch (err) {
       console.warn('Background GitHub sync error:', err);
-      if (!silent) showToast('Sync failed: Check network/token', 'error');
+      if (!silent) showToast(err.message || 'Sync failed: Check network/token', 'error');
+      return { ok: false, error: err.message };
     }
   }
 
   async function saveVaultToGitHub() {
     saveLocalData();
-    await syncVaultToGitHub(true);
+    await syncVaultToGitHub(true, { mode: 'push' });
   }
 
   function updateLastSyncTimeUI() {
     const timeEl = document.getElementById('db-last-sync-time');
     if (timeEl) {
-      timeEl.innerHTML = `Last Synced: <strong style="color:#f8fafc;">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong>`;
+      const savedTs = parseInt(localStorage.getItem('cipher_last_sync_at') || '0', 10);
+      const label = savedTs
+        ? new Date(savedTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'Pending';
+      timeEl.innerHTML = `Last Synced: <strong style="color:#f8fafc;">${label}</strong>`;
     }
   }
 
@@ -1057,7 +1329,8 @@
     const repoLinkEl = document.getElementById('db-repo-link');
     const repoNameEl = document.getElementById('db-repo-name');
 
-    if (token && username) {
+    if (token) {
+      const displayUser = username || 'github-user';
       if (connectedPanel) connectedPanel.classList.remove('hidden');
       if (tokenPanel) tokenPanel.classList.add('hidden');
       if (statusDot) { statusDot.className = 'status-dot green'; statusDot.style.background = '#10b981'; }
@@ -1066,9 +1339,10 @@
         statusBadge.style.cssText = 'background:rgba(16,185,129,0.2); color:#10b981; border:1px solid rgba(16,185,129,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;';
         statusBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> SYNCED TO GITHUB';
       }
-      if (accountUserEl) accountUserEl.textContent = `@${username}`;
-      if (repoNameEl) repoNameEl.textContent = `${username}/panthernote-db`;
-      if (repoLinkEl) repoLinkEl.href = `https://github.com/${username}/panthernote-db`;
+      if (accountUserEl) accountUserEl.textContent = username ? `@${username}` : 'Connected';
+      if (repoNameEl) repoNameEl.textContent = `${displayUser}/panthernote-db`;
+      if (repoLinkEl) repoLinkEl.href = `https://github.com/${displayUser}/panthernote-db`;
+      updateLastSyncTimeUI();
     } else {
       if (connectedPanel) connectedPanel.classList.add('hidden');
       if (tokenPanel) tokenPanel.classList.remove('hidden');
@@ -1145,8 +1419,8 @@
       updateGitHubSyncStatusUI();
       showToast(`Connected to @${username}!`, 'success');
 
-      // Sync immediately
-      await syncVaultToGitHub(false);
+      // Pull & merge remote vault cleanly (never overwrite cloud with empty local state)
+      await syncVaultToGitHub(false, { mode: 'merge' });
     } catch (err) {
       showToast(err.message || 'Failed to connect GitHub', 'error');
     } finally {
@@ -1161,6 +1435,8 @@
     if (confirm('Disconnect GitHub Cloud Sync? Your data will remain 100% safe in local storage.')) {
       localStorage.removeItem('cipher_gh_token');
       localStorage.removeItem('cipher_gh_username');
+      localStorage.removeItem('cipher_last_sync_at');
+      state.fileSha = null;
       updateGitHubSyncStatusUI();
       showToast('Switched to Local Storage mode', 'info');
     }
@@ -2471,6 +2747,7 @@
             if (state.selectedItemIds.has(i.id)) {
               i.deleted = true;
               i.deletedAt = new Date().toISOString();
+              i.updatedAt = Date.now();
             }
           });
           showToast('Items moved to Trash', 'success');
@@ -5041,6 +5318,7 @@
     if (idx === -1) return;
     state.vaultItems[idx].deleted = true;
     state.vaultItems[idx].deletedAt = Date.now(); // timestamp for 30-day auto-delete
+    state.vaultItems[idx].updatedAt = Date.now();
     await saveVaultToGitHub();
     renderVault();
     showToast('Item moved to Trash', 'info', 'Auto-deleted after 30 days');
@@ -5050,6 +5328,7 @@
     const idx = state.vaultItems.findIndex(i => i.id === id);
     if (idx === -1) return;
     state.vaultItems[idx].deleted = false;
+    state.vaultItems[idx].updatedAt = Date.now();
     delete state.vaultItems[idx].deletedAt;
     await saveVaultToGitHub();
     renderVault();
@@ -5091,6 +5370,7 @@
     const idx = state.vaultItems.findIndex(i => i.id === id);
     if (idx === -1) return;
     state.vaultItems[idx].archived = !state.vaultItems[idx].archived;
+    state.vaultItems[idx].updatedAt = Date.now();
     await saveVaultToGitHub();
     renderVault();
     showToast(state.vaultItems[idx].archived ? 'Item archived' : 'Item unarchived', 'info');
@@ -5545,11 +5825,12 @@
       if (!confirm('Are you sure you want to delete vault.json in your GitHub private repo (panthernote-db)?')) return;
 
       try {
+        const remote = await fetchPlainRemoteVault(token, username);
         const vaultPayload = { version: '1.0.0', updatedAt: Date.now(), items: [], categories: [], customOrders: {} };
         const contentStr = JSON.stringify(vaultPayload, null, 2);
-        const contentBase64 = btoa(unescape(encodeURIComponent(contentStr)));
+        const contentBase64 = encodeUtf8Base64(contentStr);
 
-        await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
+        const putRes = await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
           method: 'PUT',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -5559,9 +5840,13 @@
           body: JSON.stringify({
             message: `wipe vault: ${new Date().toISOString()}`,
             content: contentBase64,
-            sha: state.fileSha || undefined
+            sha: remote.sha || state.fileSha || undefined
           })
         });
+        if (putRes.ok) {
+          const putData = await putRes.json();
+          if (putData?.content?.sha) state.fileSha = putData.content.sha;
+        }
 
         showToast('GitHub cloud backup wiped successfully', 'info');
       } catch (e) {
@@ -5574,10 +5859,11 @@
       const username = localStorage.getItem('cipher_gh_username') || 'sachinmandawi';
       if (token) {
         try {
+          const remote = await fetchPlainRemoteVault(token, username);
           const vaultPayload = { version: '1.0.0', updatedAt: Date.now(), items: [], categories: [], customOrders: {} };
           const contentStr = JSON.stringify(vaultPayload, null, 2);
-          const contentBase64 = btoa(unescape(encodeURIComponent(contentStr)));
-          await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
+          const contentBase64 = encodeUtf8Base64(contentStr);
+          const putRes = await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
             method: 'PUT',
             headers: {
               'Authorization': `Bearer ${token}`,
@@ -5587,9 +5873,13 @@
             body: JSON.stringify({
               message: `full purge: ${new Date().toISOString()}`,
               content: contentBase64,
-              sha: state.fileSha || undefined
+              sha: remote.sha || state.fileSha || undefined
             })
           });
+          if (putRes.ok) {
+            const putData = await putRes.json();
+            if (putData?.content?.sha) state.fileSha = putData.content.sha;
+          }
         } catch (e) {}
       }
 
@@ -6186,7 +6476,7 @@
         }
         btnManualSync.disabled = true;
         btnManualSync.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Syncing...`;
-        await syncVaultToGitHub(false);
+        await syncVaultToGitHub(false, { mode: 'merge' });
         btnManualSync.disabled = false;
         btnManualSync.innerHTML = `<i class="fa-solid fa-rotate"></i> Sync Now 🔄`;
       });
@@ -6780,7 +7070,10 @@
       } else {
         const offlineVault = localStorage.getItem('cipher_offline_vault');
         if (offlineVault) {
-          try { state.vaultItems = JSON.parse(offlineVault); } catch (e) {}
+          try {
+            const parsedOffline = JSON.parse(offlineVault);
+            if (Array.isArray(parsedOffline)) state.vaultItems = parsedOffline;
+          } catch (e) {}
         }
       }
       if (!Array.isArray(state.vaultItems)) state.vaultItems = [];
@@ -6805,19 +7098,24 @@
     // Bind Settings Cloud Sync UI
     document.getElementById('btn-connect-gh-token')?.addEventListener('click', handleConnectGitHubToken);
     document.getElementById('btn-disconnect-gh')?.addEventListener('click', handleDisconnectGitHub);
-    document.getElementById('btn-manual-sync')?.addEventListener('click', () => syncVaultToGitHub(false));
     document.getElementById('btn-toggle-token-vis')?.addEventListener('click', () => {
       const inp = document.getElementById('input-gh-token');
-      if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+      const visBtn = document.getElementById('btn-toggle-token-vis');
+      if (inp) {
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        const icon = visBtn ? visBtn.querySelector('i') : null;
+        if (icon) icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+      }
     });
 
     updateGitHubSyncStatusUI();
     await renderVault();
     updateGeneratorView();
 
-    // Auto sync in background if token exists
+    // Auto sync in background if token exists (pull & merge, never wipe cloud)
     if (localStorage.getItem('cipher_gh_token')) {
-      syncVaultToGitHub(true);
+      syncVaultToGitHub(true, { mode: 'merge' });
     }
     
     // Global state and methods for testing and external bindings
