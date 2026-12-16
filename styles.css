@@ -5635,7 +5635,7 @@ html, body {
   max-width: 760px;
   width: 100%;
   margin: 0 auto;
-  padding: 2rem 1.75rem 3rem 2.75rem;
+  padding: 2rem 2.25rem 3rem 3.5rem;
   box-sizing: border-box;
   transition: max-width 0.2s ease;
 }
@@ -5694,8 +5694,9 @@ html, body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 0.65rem;
+  gap: 0.25rem;
+  margin-left: -0.45rem;
+  margin-bottom: 0.5rem;
   opacity: 0.72;
   transition: opacity 0.15s ease;
 }
@@ -5744,6 +5745,20 @@ html, body {
   margin-bottom: 0.5rem;
 }
 
+/* Clean Notion borderless focus states (prevent global form input:focus background box bleeding onto canvas) */
+.notion-title-input:focus,
+.notion-block-textarea:focus,
+.notion-prop-input:focus,
+.notion-prop-textarea:focus,
+.notion-prop-custom-label-input:focus,
+.notion-vault-label-input:focus,
+.notion-table-cell-input:focus {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
 .notion-title-input::placeholder {
   color: rgba(255, 255, 255, 0.22);
 }
@@ -5765,7 +5780,7 @@ html, body {
   align-items: flex-start;
   gap: 0.5rem;
   min-height: 34px;
-  padding: 0.2rem 0.25rem;
+  padding: 0.15rem 0;
   border-radius: 6px;
   transition: background 0.12s ease;
 }
@@ -5775,12 +5790,12 @@ html, body {
 }
 
 .notion-prop-key {
-  width: 155px;
+  width: 150px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.36rem 0.4rem;
+  padding: 0.34rem 0.35rem 0.34rem 0;
   color: var(--text-muted);
   font-size: 0.82rem;
   font-weight: 500;
@@ -5966,7 +5981,8 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.32rem 0.65rem;
+  margin-left: -0.4rem;
+  padding: 0.32rem 0.55rem 0.32rem 0.4rem;
   border-radius: 5px;
   background: transparent;
   border: 1px solid transparent;
@@ -6060,17 +6076,14 @@ html, body {
 
 .notion-block-row {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding: 0.18rem 0.3rem;
-  border-radius: 6px;
-  transition: background 0.1s ease, border-color 0.1s ease;
-  border: 1px solid transparent;
+  display: block;
+  padding: 0.1rem 0;
+  border-radius: 5px;
+  transition: background 0.1s ease, box-shadow 0.1s ease;
 }
 
 .notion-block-row.drag-over-block {
-  border-top: 2px solid var(--accent-purple);
+  box-shadow: inset 0 2px 0 0 var(--accent-purple);
 }
 
 .notion-block-row.dragging-block {
@@ -6078,16 +6091,35 @@ html, body {
 }
 
 .notion-block-gutter {
+  position: absolute;
+  left: -46px;
+  top: 5px;
   display: flex;
   align-items: center;
-  gap: 0.1rem;
-  width: 44px;
-  flex-shrink: 0;
-  margin-left: -46px;
-  padding-top: 0.26rem;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 42px;
+  height: 24px;
+  padding-top: 0;
+  margin-left: 0;
   opacity: 0;
   transition: opacity 0.12s ease;
 }
+
+.notion-block-row[data-block-type="h1"] > .notion-block-gutter { top: 15px; height: 26px; }
+.notion-block-row[data-block-type="h2"] > .notion-block-gutter { top: 12px; height: 24px; }
+.notion-block-row[data-block-type="h3"] > .notion-block-gutter { top: 8px; height: 24px; }
+.notion-block-row[data-block-type="divider"] > .notion-block-gutter { top: 0; height: 22px; }
+.notion-block-row[data-block-type="callout"] > .notion-block-gutter,
+.notion-block-row[data-block-type="code"] > .notion-block-gutter,
+.notion-block-row[data-block-type="recovery"] > .notion-block-gutter,
+.notion-block-row[data-block-type="table"] > .notion-block-gutter,
+.notion-block-row[data-block-type="child_db"] > .notion-block-gutter,
+.notion-block-row[data-block-type="bookmark"] > .notion-block-gutter,
+.notion-block-row[data-block-type="media"] > .notion-block-gutter,
+.notion-block-row[data-block-type="password"] > .notion-block-gutter,
+.notion-block-row[data-block-type="secret"] > .notion-block-gutter,
+.notion-block-row[data-block-type="totp"] > .notion-block-gutter { top: 8px; height: 24px; }
 
 .notion-block-row:hover .notion-block-gutter,
 .notion-block-row:focus-within .notion-block-gutter {
@@ -6095,8 +6127,8 @@ html, body {
 }
 
 .notion-gutter-btn {
-  width: 20px;
-  height: 22px;
+  width: 19px;
+  height: 24px;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -6105,7 +6137,8 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  line-height: 1;
   padding: 0;
 }
 
@@ -6119,13 +6152,21 @@ html, body {
 }
 
 .notion-block-content {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   border-radius: 5px;
-  padding: 0.08rem 0.2rem;
+  padding: 0;
 }
 
 /* Notion Block Highlight Colors */
+.notion-color-gray,
+.notion-color-purple,
+.notion-color-blue,
+.notion-color-green,
+.notion-color-yellow,
+.notion-color-red {
+  padding: 0.22rem 0.55rem;
+}
 .notion-color-gray { background: rgba(148, 163, 184, 0.12) !important; }
 .notion-color-purple { background: rgba(139, 92, 246, 0.15) !important; }
 .notion-color-blue { background: rgba(59, 130, 246, 0.15) !important; }
@@ -6135,6 +6176,7 @@ html, body {
 
 .notion-block-textarea {
   width: 100%;
+  display: block;
   background: transparent;
   border: none;
   outline: none;
@@ -6144,7 +6186,7 @@ html, body {
   font-family: inherit;
   font-size: 0.96rem;
   line-height: 1.55;
-  padding: 0.2rem 0.15rem;
+  padding: 0.2rem 0;
   min-height: 28px;
   box-sizing: border-box;
 }
@@ -6189,7 +6231,7 @@ html, body {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  margin-top: 0.38rem;
+  margin: 6px 0 0 0;
   border-radius: 3px;
   border: 1.5px solid rgba(255, 255, 255, 0.38);
   background: transparent;
@@ -6231,11 +6273,16 @@ html, body {
 
 .notion-list-marker {
   width: 18px;
+  height: 24px;
   flex-shrink: 0;
-  padding-top: 0.22rem;
+  margin-top: 3.5px;
+  padding-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   user-select: none;
 }
 
@@ -6247,9 +6294,9 @@ html, body {
 }
 
 .notion-toggle-arrow {
-  width: 22px;
+  width: 20px;
   height: 24px;
-  margin-top: 0.2rem;
+  margin-top: 3.5px;
   border: none;
   background: transparent;
   color: var(--text-muted);
@@ -6272,9 +6319,10 @@ html, body {
 }
 
 .notion-toggle-body-wrap {
-  margin-left: 1.7rem;
-  padding-left: 0.65rem;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  margin-left: 10px;
+  padding-left: 0.85rem;
+  margin-top: 0.1rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* Quote Block */
@@ -6510,11 +6558,15 @@ html, body {
 }
 
 .notion-canvas-tail {
-  min-height: 70px;
-  padding: 1rem 0.3rem;
+  min-height: 64px;
+  padding: 0.85rem 0;
   cursor: text;
   display: flex;
   align-items: flex-start;
+}
+
+.notion-bottom-slash-btn {
+  margin-left: -0.45rem;
 }
 
 .notion-tail-hint {
@@ -7157,17 +7209,23 @@ html, body {
 @media (max-width: 900px) {
   .notion-sheet,
   .notion-preview-sheet {
-    padding: 1.25rem 1rem 2.5rem 1rem;
+    padding: 1.2rem 1rem 2.5rem 2.75rem;
   }
   .notion-block-gutter {
-    position: static;
-    width: auto;
+    position: absolute;
+    left: -38px;
+    top: 4px;
+    width: 34px;
+    height: 24px;
     margin-left: 0;
-    opacity: 0.9;
-    padding-top: 0.2rem;
+    opacity: 0.52;
+    padding-top: 0;
+    gap: 1px;
   }
-  .notion-block-row {
-    gap: 0.2rem;
+  .notion-gutter-btn {
+    width: 16px;
+    height: 22px;
+    font-size: 0.68rem;
   }
 }
 
@@ -7176,6 +7234,7 @@ html, body {
     font-size: 1.75rem !important;
   }
   .notion-block-textarea,
+  .notion-rich-view,
   .notion-prop-input,
   .notion-prop-textarea,
   .notion-table-cell-input,
@@ -7183,9 +7242,12 @@ html, body {
   .notion-qf-search-row input {
     font-size: 16px !important;
   }
-  .notion-block-row[data-block-type="h1"] .notion-block-textarea { font-size: 1.45rem !important; }
-  .notion-block-row[data-block-type="h2"] .notion-block-textarea { font-size: 1.22rem !important; }
-  .notion-block-row[data-block-type="h3"] .notion-block-textarea { font-size: 1.06rem !important; }
+  .notion-block-row[data-block-type="h1"] .notion-block-textarea,
+  .notion-block-row[data-block-type="h1"] .notion-rich-view { font-size: 1.45rem !important; }
+  .notion-block-row[data-block-type="h2"] .notion-block-textarea,
+  .notion-block-row[data-block-type="h2"] .notion-rich-view { font-size: 1.22rem !important; }
+  .notion-block-row[data-block-type="h3"] .notion-block-textarea,
+  .notion-block-row[data-block-type="h3"] .notion-rich-view { font-size: 1.06rem !important; }
   .notion-cover-banner { height: 115px; }
   .notion-page-icon-slot {
     width: 56px;
@@ -7209,16 +7271,16 @@ html, body {
   .notion-prop-row {
     flex-direction: column;
     gap: 0.15rem;
-    padding: 0.3rem 0.25rem;
+    padding: 0.3rem 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   }
   .notion-prop-key {
     width: 100%;
-    padding: 0.15rem 0.25rem;
+    padding: 0.15rem 0;
   }
   .notion-sheet,
   .notion-preview-sheet {
-    padding: 1rem 0.65rem 2rem 0.65rem;
+    padding: 1rem 0.75rem 2rem 2.6rem;
   }
   .notion-starter-pills {
     gap: 0.35rem;
@@ -7463,12 +7525,12 @@ html, body {
 }
 
 .sidebar-tree-icon {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   flex-shrink: 0;
 }
 
@@ -7595,9 +7657,9 @@ html, body {
 /* Notion Interactive View vs Edit Block Typography (Click-to-Edit feel) */
 .notion-rich-view {
   font-size: 0.96rem;
-  line-height: 1.58;
+  line-height: 1.55;
   color: var(--text-light);
-  padding: 0.2rem 0.15rem;
+  padding: 0.2rem 0;
   min-height: 28px;
   cursor: text;
   white-space: pre-wrap;
@@ -7672,8 +7734,8 @@ html, body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding: 0.35rem 0.45rem;
+  gap: 0.25rem;
+  padding: 0.12rem 0;
   border-radius: 6px;
   border: 1px solid transparent;
   transition: border-color 0.12s ease, background 0.12s ease;
@@ -7690,7 +7752,8 @@ html, body {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  padding: 0.38rem 0.55rem;
+  margin-left: -0.35rem;
+  padding: 0.36rem 0.45rem;
   border-radius: 6px;
   border: none;
   background: transparent;

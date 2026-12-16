@@ -2527,6 +2527,21 @@
   }
 
   // --- PREVIEW LOGIC (Inline Detail View) ---
+  function cleanNotionTitle(str) {
+    if (!str || typeof str !== 'string') return str || '';
+    if (!str.includes('\\')) return str;
+    let s = str;
+    for (let i = 0; i < 4; i++) {
+      const next = s
+        .replace(/\\(?:text|textbf|textit|textsf|texttt|mathrm|mathbf|bf|it|sf)\{([^{}]*)\}/gi, '$1')
+        .replace(/\\color\{[^{}]*\}/gi, '')
+        .replace(/\\(?:colorbox|fcolorbox)\{[^{}]*\}\{([^{}]*)\}/gi, '$1');
+      if (next === s) break;
+      s = next;
+    }
+    return s.trim() || str;
+  }
+
   function formatNotionInlineRichText(rawText, isShared = false) {
     if (!rawText) return '';
     const tokens = [];
@@ -3906,6 +3921,9 @@
     const isArchive = (cat === 'archive');
 
     items = items.filter(item => {
+      if (item.title && item.title.includes('\\')) {
+        item.title = cleanNotionTitle(item.title);
+      }
       // Trash view logic
       if (isTrash) return item.deleted === true;
       if (item.deleted === true) return false;
@@ -4188,8 +4206,12 @@
       }
     });
 
-    // Root pages shown in sidebar hierarchy (Notion workspace pages + user's Notion notes)
+    // Root pages shown in sidebar hierarchy (Notion workspace pages + user's Notion notes; exclude raw DB table rows)
     const roots = activeItems.filter(i => {
+      if (i.title && i.title.includes('\\')) {
+        i.title = cleanNotionTitle(i.title);
+      }
+      if (i.isDbRow && !i.isNotionRoot && !i.isNotionDb) return false;
       if (i.parentId === 'workspace' || i.isNotionRoot) return true;
       if (!i.parentId) {
         return childrenMap.has(String(i.id)) || String(i.id).startsWith('notion_');
@@ -4225,7 +4247,7 @@
 
         const row = document.createElement('div');
         row.className = 'sidebar-tree-row' + (activeEditId === nid ? ' active' : '');
-        row.style.paddingLeft = `${Math.min(72, 6 + depth * 14)}px`;
+        row.style.paddingLeft = `${Math.min(72, 8 + depth * 14)}px`;
         row.title = node.title || 'Untitled';
         row.innerHTML = `
           <button type="button" class="sidebar-tree-caret ${hasChildren ? (isOpen ? 'is-open' : '') : 'is-leaf'}" title="${hasChildren ? (isOpen ? 'Collapse' : 'Expand') : ''}">
