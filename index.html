@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PantherNote | Zero-Knowledge Password Manager</title>
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="logo-192.png">
@@ -27,7 +27,7 @@
 </head>
 <body>
   <!-- FOUC SHIELD -->
-  <div id="fouc-shield" style="display:none;" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #191919; z-index: 9999999; transition: opacity 0.2s ease; pointer-events: none;"></div>
+  <div id="fouc-shield" style="display:none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #191919; z-index: 9999999; transition: opacity 0.2s ease; pointer-events: none;"></div>
   
 
   <!-- LANDING PAGE -->
@@ -521,28 +521,28 @@
         <!-- PREVIEW VIEW -->
         <section id="view-preview" class="view-section">
           <div class="glass-panel preview-container">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 2rem; flex-shrink: 0; padding-right: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 1.5rem;">
-              <div style="display:flex; align-items:center; gap:1.5rem;">
-                <button id="btn-preview-back" class="btn-icon" style="background:transparent; border:none; color:var(--text-muted); padding:0; width:32px; height:32px; font-size:1.2rem;" title="Go back">
+            <div class="preview-header">
+              <div class="preview-header-main">
+                <button id="btn-preview-back" class="btn-icon preview-back-btn" title="Go back">
                   <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <div id="preview-icon" class="item-favicon" style="width:40px; height:40px; font-size:18px; border-radius:12px; flex-shrink:0;"></div>
-                <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-                  <h3 id="preview-title" style="margin:0; font-size:1.5rem; color:#ffffff; font-weight:700; line-height:1.2;">Title</h3>
-                  <span id="preview-cat-badge" style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.05em; background:rgba(255,255,255,0.05); padding:0.25rem 0.5rem; border-radius:4px;">Login</span>
+                <div id="preview-icon" class="item-favicon preview-icon-box"></div>
+                <div class="preview-title-group">
+                  <h3 id="preview-title" class="preview-title">Title</h3>
+                  <span id="preview-cat-badge" class="preview-cat-badge">Login</span>
                 </div>
               </div>
-              <div style="display:flex; gap:0.75rem; align-items:center;">
-                <button id="btn-preview-share" class="btn-icon" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted); cursor:pointer; font-size:1rem; width:34px; height:34px; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-md); transition:all 0.2s;" title="Share">
+              <div class="preview-header-actions">
+                <button id="btn-preview-share" class="btn-icon preview-action-btn" title="Share">
                   <i class="fa-solid fa-share-nodes"></i>
                 </button>
-                <button id="btn-preview-edit" class="btn-icon" style="background:transparent; border:1px solid var(--border-color); color:var(--text-muted); cursor:pointer; font-size:1rem; width:34px; height:34px; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-md); transition:all 0.2s;" title="Edit">
+                <button id="btn-preview-edit" class="btn-icon preview-action-btn" title="Edit">
                   <i class="fa-solid fa-pen-to-square"></i>
                 </button>
               </div>
             </div>
 
-            <div id="preview-body-content" style="display:flex; flex-direction:column; padding-bottom: 2rem;">
+            <div id="preview-body-content" class="preview-body">
               <!-- Dynamic detail rows with copy buttons rendered in app.js -->
             </div>
           </div>
@@ -550,21 +550,21 @@
 
         <!-- ADD / EDIT ITEM VIEW -->
         <section id="view-item-edit" class="view-section">
-          <div class="glass-panel preview-container" style="display:flex; flex-direction:column; height:100%;">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 2rem; flex-shrink: 0; padding-right: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 1.5rem;">
-              <div style="display:flex; align-items:center; gap:1.5rem;">
-                <button id="btn-item-edit-back" class="btn-icon" style="background:transparent; border:none; color:var(--text-muted); padding:0; width:32px; height:32px; font-size:1.2rem; cursor:pointer;" title="Go back">
+          <div class="glass-panel preview-container item-edit-container">
+            <div class="preview-header">
+              <div class="preview-header-main">
+                <button id="btn-item-edit-back" class="btn-icon preview-back-btn" title="Go back">
                   <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <h3 id="modal-item-title" style="margin:0; font-size:1.5rem; color:#ffffff; font-weight:700; line-height:1.2;">Add New Vault Item</h3>
+                <h3 id="modal-item-title" class="preview-title">Add New Vault Item</h3>
               </div>
             </div>
 
-            <form id="item-form" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
-              <div class="modal-body" style="flex: 1; overflow-y: auto; padding-right: 1rem; padding-bottom: 2rem;">
+            <form id="item-form" class="item-edit-form">
+              <div class="modal-body item-edit-body">
                 <input type="hidden" id="item-id">
                 
-                <div class="form-row" style="align-items: flex-start; gap: 0.75rem;">
+                <div class="form-row item-meta-row">
                   <div class="form-group flex-1">
                     <label for="item-type">Item Category</label>
                     <select id="item-type" class="form-select">
@@ -581,9 +581,9 @@
                   </div>
 
                   <!-- CARD ICON PICKER -->
-                  <div class="form-group" style="width: auto; min-width: 130px; position: relative;">
+                  <div class="form-group item-icon-picker-group">
                     <label>Card Icon</label>
-                    <button type="button" id="btn-choose-item-icon" class="btn" style="display:flex; align-items:center; gap:0.45rem; width:100%; padding:0.48rem 0.65rem; background:var(--bg-input); border:1px solid var(--border-color); color:var(--text-main); font-size:0.85rem; border-radius:var(--radius-md); cursor:pointer;">
+                    <button type="button" id="btn-choose-item-icon" class="btn item-icon-trigger-btn">
                       <span id="item-icon-preview" style="display:flex; align-items:center; font-size:1.05rem; color:inherit;"><i class="fa-solid fa-globe" style="color:var(--accent-purple);"></i></span>
                       <span id="item-icon-label" style="flex:1; text-align:left; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.8rem;">Auto</span>
                       <i class="fa-solid fa-chevron-down" style="font-size:0.65rem; color:var(--text-muted);"></i>
@@ -591,7 +591,7 @@
                     <input type="hidden" id="item-icon" value="">
 
                     <!-- ITEM ICON POPOVER -->
-                    <div id="item-icon-popover" class="card-dropdown-menu hidden" style="position:absolute; top:calc(100% + 5px); right:0; width:290px; max-width:90vw; z-index:10005; padding:0.65rem; background:#252525; border:1px solid rgba(255,255,255,0.12); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.6); box-sizing:border-box; overflow-x:hidden;">
+                    <div id="item-icon-popover" class="card-dropdown-menu hidden item-icon-popover">
                       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.5rem;">
                         <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Choose Logo / Icon</span>
                         <button type="button" id="btn-reset-item-icon" style="background:transparent; border:none; color:var(--accent-purple); font-size:0.72rem; font-weight:600; cursor:pointer;">Auto</button>
@@ -732,17 +732,17 @@
                 </div>
 
                 <!-- CUSTOM TAGS / LABELS FIELD (INLINE MANAGEMENT) -->
-                <div class="form-group mt-3" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 1rem;">
-                  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 0.6rem;">
+                <div class="form-group mt-3 item-tags-card">
+                  <div class="item-tags-header">
                     <label for="item-tags" style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
                       <i class="fa-solid fa-tags" style="color: var(--accent-purple);"></i> Item Labels / Tags
                     </label>
                     <span style="font-size: 0.72rem; color: var(--text-dim); font-weight: 400;">Select existing or type new</span>
                   </div>
                   
-                  <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)..." style="flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 0.4rem 0.65rem; color: var(--text-main); font-size: 0.82rem; outline: none;">
-                    <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary" style="padding: 0.4rem 0.85rem; font-size: 0.78rem; flex-shrink: 0;">
+                  <div class="item-tags-input-row">
+                    <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)...">
+                    <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary item-tags-add-btn">
                       <i class="fa-solid fa-plus"></i> Add Label
                     </button>
                   </div>
@@ -903,19 +903,19 @@
           <div class="settings-grid">
 
             <!-- GITHUB CLOUD SYNC & BACKUP CARD -->
-            <div class="setting-card glass-panel" style="grid-column: span 2; border-color: rgba(139, 92, 246, 0.35); background: rgba(139, 92, 246, 0.03);">
-              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
-                <div style="display:flex; align-items:center; gap:0.85rem;">
+            <div class="setting-card setting-card-wide glass-panel" style="border-color: rgba(139, 92, 246, 0.35); background: rgba(139, 92, 246, 0.03);">
+              <div class="gh-sync-header">
+                <div style="display:flex; align-items:center; gap:0.85rem; min-width:0;">
                   <div style="width:46px; height:46px; border-radius:12px; background:rgba(139,92,246,0.15); border:1px solid rgba(139,92,246,0.3); display:flex; align-items:center; justify-content:center; color:var(--accent-purple); font-size:1.4rem; flex-shrink:0;">
                     <i class="fa-brands fa-github"></i>
                   </div>
-                  <div>
+                  <div style="min-width:0;">
                     <h3 style="margin:0 0 0.2rem 0; font-size:1.15rem; color:#ffffff;">GitHub Cloud Backup & Sync</h3>
                     <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">Optional cloud backup to your private repository (<code>panthernote-db</code>).</p>
                   </div>
                 </div>
 
-                <div style="display:flex; align-items:center; gap:0.65rem;">
+                <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
                   <span id="db-status-dot" class="status-dot" style="width:10px; height:10px; background:#64748b;"></span>
                   <span id="db-status-badge" class="badge-pill" style="background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;">
                     <i class="fa-solid fa-hard-drive"></i> LOCAL STORAGE ONLY
@@ -930,14 +930,14 @@
                   <span>Database Repo: <strong id="db-repo-name" style="color:#a78bfa;">panthernote-db</strong> (vault.json)</span>
                   <span id="db-last-sync-time">Last Synced: <strong style="color:#f8fafc;">Just Now</strong></span>
                 </div>
-                <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
-                  <button type="button" id="btn-manual-sync" class="btn btn-outline" style="flex:1; min-width:180px; border-color: rgba(16,185,129,0.4); color: #10b981;">
+                <div class="gh-sync-actions">
+                  <button type="button" id="btn-manual-sync" class="btn btn-outline gh-sync-btn" style="border-color: rgba(16,185,129,0.4); color: #10b981;">
                     <i class="fa-solid fa-rotate"></i> Sync Now 🔄
                   </button>
-                  <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" class="btn btn-outline" style="flex:1; min-width:180px; text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
+                  <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" class="btn btn-outline gh-sync-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
                     <span>View Private Repo</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;"></i>
                   </a>
-                  <button type="button" id="btn-disconnect-gh" class="btn btn-outline text-danger-hover" style="flex:1; min-width:180px; border-color: rgba(239,68,68,0.4); color: #ef4444;">
+                  <button type="button" id="btn-disconnect-gh" class="btn btn-outline text-danger-hover gh-sync-btn" style="border-color: rgba(239,68,68,0.4); color: #ef4444;">
                     <i class="fa-solid fa-link-slash"></i> Disconnect / Switch
                   </button>
                 </div>
@@ -948,14 +948,14 @@
                 <label style="display:block; font-size:0.85rem; color:var(--text-light); margin-bottom:0.5rem; font-weight:600;">
                   <i class="fa-solid fa-key" style="color:var(--accent-purple); margin-right:0.35rem;"></i> Connect with Personal Access Token (PAT)
                 </label>
-                <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
-                  <div style="flex:1; min-width:280px; position:relative;">
-                    <input type="password" id="input-gh-token" class="form-input" placeholder="Paste GitHub Token (ghp_... or github_pat_...)" autocomplete="off" style="width:100%; padding-right:2.5rem; font-family:var(--font-mono); font-size:0.85rem;">
-                    <button type="button" id="btn-toggle-token-vis" class="btn-icon" style="position:absolute; right:0.65rem; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--text-muted);" title="Show/Hide Token">
+                <div class="gh-token-row">
+                  <div class="gh-token-input-wrap">
+                    <input type="password" id="input-gh-token" class="form-input gh-token-input" placeholder="Paste GitHub Token (ghp_... or github_pat_...)" autocomplete="off">
+                    <button type="button" id="btn-toggle-token-vis" class="btn-icon gh-token-vis-btn" title="Show/Hide Token">
                       <i class="fa-regular fa-eye"></i>
                     </button>
                   </div>
-                  <button type="button" id="btn-connect-gh-token" class="btn btn-primary glow-btn" style="min-width:180px;">
+                  <button type="button" id="btn-connect-gh-token" class="btn btn-primary glow-btn gh-connect-btn">
                     <i class="fa-solid fa-plug"></i> Connect & Sync
                   </button>
                 </div>
@@ -995,12 +995,12 @@
             </div>
 
                         <!-- DANGER ZONE CARD WITH 3 PURGE OPTIONS -->
-            <div class="setting-card glass-panel border-danger" style="grid-column: span 2; border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.03);">
+            <div class="setting-card setting-card-wide glass-panel border-danger" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.03);">
               <h3><i class="fa-solid fa-triangle-exclamation text-danger"></i> Danger Zone & Vault Purge</h3>
               <p class="sub-text text-danger mb-3"><strong>CAUTION:</strong> Select the purge target and type <strong style="color: #ef4444;">DELETE</strong> to permanently erase vault data.</p>
               
               <!-- 3 PURGE OPTIONS -->
-              <div class="danger-options-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem;">
+              <div class="danger-options-grid">
                 
                 <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.2s;">
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -1029,11 +1029,11 @@
               </div>
 
               <!-- CONFIRM INPUT & EXECUTE BUTTON -->
-              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 240px;">
+              <div class="danger-confirm-row">
+                <div class="danger-input-wrap">
                   <input type="text" id="danger-wipe-confirm-input" class="form-input" placeholder="Type DELETE to confirm..." autocomplete="off" style="width: 100%; border-color: rgba(239,68,68,0.4);">
                 </div>
-                <button id="btn-danger-wipe" class="btn btn-danger" disabled style="min-width: 220px; transition: all 0.2s;">
+                <button id="btn-danger-wipe" class="btn btn-danger danger-wipe-btn" disabled style="transition: all 0.2s;">
                   <i class="fa-solid fa-trash-can"></i> Execute Selected Purge
                 </button>
               </div>
@@ -1050,7 +1050,7 @@
 
           <div style="max-width: 800px;">
             <!-- CLEAN SINGLE HERO CARD -->
-            <div class="setting-card glass-panel" style="border-color: rgba(99, 102, 241, 0.4); background: rgba(99, 102, 241, 0.04); padding: 1.85rem; border-radius: 16px;">
+            <div class="setting-card developer-card glass-panel" style="border-color: rgba(99, 102, 241, 0.4); background: rgba(99, 102, 241, 0.04); border-radius: 16px;">
               <div style="display: flex; align-items: center; gap: 1.15rem; margin-bottom: 1.25rem; flex-wrap: wrap;">
                 <div style="width: 58px; height: 58px; border-radius: 16px; background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99, 102, 241, 0.35); display: flex; align-items: center; justify-content: center; color: #818cf8; font-size: 1.85rem; flex-shrink: 0;">
                   <i class="fa-solid fa-envelope-open-text"></i>
@@ -1068,7 +1068,7 @@
               </p>
 
               <!-- ACTION BUTTONS (Direct Gmail Web Compose & GitHub) -->
-              <div style="display: flex; gap: 0.85rem; flex-wrap: wrap;">
+              <div class="developer-actions">
                 <a href="https://mail.google.com/mail/?view=cm&fs=1&to=sachinmandawi@gmail.com&su=PantherNote%20Support%20%26%20Feedback" class="btn btn-primary glow-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600;" target="_blank">
                   <i class="fa-solid fa-envelope"></i> Contact via Gmail
                 </a>
@@ -1097,13 +1097,13 @@
       <div class="preview-container" style="display:flex; flex-direction:column; min-height: 100%; border-radius: 0; border: none; margin: 0 auto;">
         
         <!-- Compact Header -->
-        <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border-color);">
-          <div style="display:flex; align-items:center; gap:1.5rem;">
+        <div class="preview-header" style="margin-bottom: 1.5rem;">
+          <div class="preview-header-main">
             <div style="width:40px; height:40px; font-size:18px; border-radius:12px; flex-shrink:0; background:rgba(255,255,255,0.05); display:flex; align-items:center; justify-content:center; color:var(--text-main);">
               <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div style="text-align: left;">
-              <h2 style="margin:0; font-size:1.5rem; color:#fff; line-height:1.2;">Shared Credential</h2>
+              <h2 class="preview-title" style="margin:0; color:#fff; line-height:1.2;">Shared Credential</h2>
               <p id="shared-credential-status" style="margin:0; font-size:0.85rem; color:var(--text-muted);">Decrypting secure link...</p>
             </div>
           </div>
@@ -1187,8 +1187,8 @@
   <script src="app.js?v=202608090734"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
-  <div id="modal-switch-github" class="modal-overlay hidden" style="z-index: 10000; align-items:center; justify-content:center; padding: 1.5rem; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
-    <div class="modal-content glass-panel" style="max-width: 520px; width: 100%; border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 20px; box-shadow: 0 25px 60px rgba(0,0,0,0.7); padding: 1.85rem;">
+  <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
+    <div class="modal-content glass-panel switch-github-modal-card" style="max-width: 520px; width: 100%; border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 20px; box-shadow: 0 25px 60px rgba(0,0,0,0.7);">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 1.25rem;">
         <div style="display:flex; align-items:center; gap: 0.75rem;">
           <div style="width: 42px; height: 42px; border-radius: 12px; background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); display:flex; align-items:center; justify-content:center; color: var(--accent-purple); font-size: 1.25rem;">

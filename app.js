@@ -1378,9 +1378,9 @@
           <span class="totp-sec-countdown badge-pill good" style="font-size:0.78rem; flex-shrink:0; padding:0.25rem 0.65rem;">${secLeft}s</span>
         </div>
 
-        <div style="background:rgba(8,11,18,0.9); border:1px solid var(--border-color); padding:1rem 1.25rem; border-radius:12px; display:flex; align-items:center; justify-content:space-between; margin-bottom:0.85rem; width:100%;">
-          <span class="totp-code-display" style="font-size:1.6rem; color:#ffffff; font-family:var(--font-mono); letter-spacing:0.12em;">${codeDisplay}</span>
-          <button type="button" class="btn btn-primary btn-copy-totp-dedicated" data-val="${rawCode}" style="padding:0.4rem 0.85rem; font-size:0.85rem;">
+        <div class="totp-auth-code-box">
+          <span class="totp-code-display">${codeDisplay}</span>
+          <button type="button" class="btn btn-primary btn-copy-totp-dedicated totp-auth-copy-btn" data-val="${rawCode}">
             <i class="fa-regular fa-copy"></i> Copy
           </button>
         </div>
@@ -2215,7 +2215,31 @@
           });
         });
 
+        moveFlyout.style.left = '0';
+        moveFlyout.style.right = 'auto';
+        moveFlyout.style.top = 'calc(100% + 6px)';
+        moveFlyout.style.bottom = 'auto';
         moveFlyout.classList.remove('hidden');
+
+        const flyRect = moveFlyout.getBoundingClientRect();
+        if (flyRect.right > window.innerWidth - 12) {
+          moveFlyout.style.left = 'auto';
+          moveFlyout.style.right = '0';
+          const recheck = moveFlyout.getBoundingClientRect();
+          if (recheck.left < 12) {
+            moveFlyout.style.right = `${recheck.left - 12}px`;
+          }
+        }
+        if (flyRect.bottom > window.innerHeight - 12) {
+          const btnRect = btnMove.getBoundingClientRect();
+          if (btnRect.top > window.innerHeight - btnRect.bottom) {
+            moveFlyout.style.top = 'auto';
+            moveFlyout.style.bottom = 'calc(100% + 6px)';
+            moveFlyout.style.maxHeight = `${Math.max(120, btnRect.top - 16)}px`;
+          } else {
+            moveFlyout.style.maxHeight = `${Math.max(120, window.innerHeight - btnRect.bottom - 16)}px`;
+          }
+        }
       });
 
       document.addEventListener('click', (e) => {
@@ -2648,6 +2672,49 @@
       if (moveSearchInput) moveSearchInput.value = '';
     };
 
+    const positionCardMenu = () => {
+      if (!menuBtn || !menuDropdown) return;
+      menuDropdown.classList.remove('open-up');
+      menuDropdown.style.position = 'fixed';
+      menuDropdown.style.marginTop = '0';
+      menuDropdown.style.marginBottom = '0';
+      menuDropdown.style.right = 'auto';
+      menuDropdown.style.bottom = 'auto';
+      menuDropdown.style.left = '0px';
+      menuDropdown.style.top = '0px';
+      menuDropdown.style.maxHeight = '';
+      menuDropdown.style.zIndex = '10005';
+
+      const anchorRect = menuBtn.getBoundingClientRect();
+      const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+      const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+      const bottomBound = window.innerHeight - 10;
+
+      const menuW = Math.min(menuDropdown.offsetWidth || 180, window.innerWidth - 20);
+      const naturalH = Math.min(340, menuDropdown.scrollHeight || 220);
+
+      const spaceBelow = Math.max(0, bottomBound - anchorRect.bottom - 6);
+      const spaceAbove = Math.max(0, anchorRect.top - topBound - 6);
+
+      if (naturalH <= spaceBelow || spaceBelow >= spaceAbove) {
+        const avail = Math.max(110, Math.min(340, spaceBelow));
+        menuDropdown.style.top = `${Math.round(anchorRect.bottom + 6)}px`;
+        menuDropdown.style.maxHeight = `${Math.round(avail)}px`;
+      } else {
+        const avail = Math.max(110, Math.min(340, spaceAbove));
+        const finalH = Math.min(naturalH, avail);
+        menuDropdown.style.top = `${Math.round(Math.max(topBound, anchorRect.top - finalH - 6))}px`;
+        menuDropdown.style.maxHeight = `${Math.round(avail)}px`;
+      }
+
+      let left = anchorRect.right - menuW;
+      if (left < 10) left = Math.max(10, anchorRect.left);
+      if (left + menuW > window.innerWidth - 10) {
+        left = Math.max(10, window.innerWidth - menuW - 10);
+      }
+      menuDropdown.style.left = `${Math.round(left)}px`;
+    };
+
     if (menuBtn && menuDropdown) {
       menuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2664,6 +2731,7 @@
         if (parentCard) {
           if (!isHidden) {
             parentCard.classList.add('dropdown-open');
+            positionCardMenu();
           } else {
             parentCard.classList.remove('dropdown-open');
           }
@@ -2705,9 +2773,10 @@
         mainPanel.classList.add('hidden');
         movePanel.classList.remove('hidden');
         renderInlineCardMoveOptions(item, movePanel);
+        positionCardMenu();
         if (moveSearchInput) {
           moveSearchInput.value = '';
-          setTimeout(() => moveSearchInput.focus(), 50);
+          setTimeout(() => moveSearchInput.focus({ preventScroll: true }), 50);
         }
       });
     }
@@ -2716,6 +2785,7 @@
       btnMoveBack.addEventListener('click', (e) => {
         e.stopPropagation();
         resetMenuPanels();
+        positionCardMenu();
       });
     }
 
@@ -3458,6 +3528,42 @@
     });
   }
 
+  let lastSidebarMenuOpenAt = 0;
+  let lastSidebarScrollTop = 0;
+
+  function markSidebarMenuOpened() {
+    lastSidebarMenuOpenAt = Date.now();
+    lastSidebarScrollTop = DOM.sidebar ? DOM.sidebar.scrollTop : 0;
+  }
+
+  function adjustInlineCreatePanelPosition(isIconOpen = false) {
+    const panel = document.getElementById('inline-create-category-panel');
+    const btnAddCat = document.getElementById('btn-add-category');
+    if (!panel || !btnAddCat) return;
+
+    const rect = btnAddCat.getBoundingClientRect();
+    const panelWidth = Math.min(220, window.innerWidth - 20);
+    panel.style.position = 'fixed';
+    panel.style.width = `${panelWidth}px`;
+    panel.style.zIndex = '100000';
+
+    let left = rect.right + 10;
+    if (left + panelWidth > window.innerWidth - 10) {
+      left = Math.max(10, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 10));
+    }
+    panel.style.left = `${left}px`;
+
+    const expectedHeight = isIconOpen ? 330 : 210;
+    let top = rect.top - 5;
+    if (top + expectedHeight > window.innerHeight - 12) {
+      top = window.innerHeight - expectedHeight - 12;
+    }
+    if (top < 10) top = 10;
+    panel.style.top = `${top}px`;
+    panel.style.maxHeight = `${Math.max(140, window.innerHeight - top - 12)}px`;
+    panel.style.overflowY = 'auto';
+  }
+
   // --- INLINE CREATE CATEGORY FLYOUT PANEL FUNCTIONS ---
   function openInlineCreateCategoryPanel() {
     const panel = document.getElementById('inline-create-category-panel');
@@ -3470,21 +3576,11 @@
     if (popover) popover.classList.add('hidden');
     if (nameInput) nameInput.value = '';
 
-    const rect = btnAddCat.getBoundingClientRect();
-    panel.style.position = 'fixed';
-    panel.style.left = `${rect.right + 10}px`;
-
-    let top = rect.top - 5;
-    const height = 210;
-    if (top + height > window.innerHeight - 15) {
-      top = window.innerHeight - height - 15;
-    }
-    if (top < 10) top = 10;
-    panel.style.top = `${top}px`;
-    panel.style.zIndex = '100000';
+    markSidebarMenuOpened();
+    adjustInlineCreatePanelPosition(false);
 
     panel.classList.remove('hidden');
-    if (nameInput) setTimeout(() => nameInput.focus(), 50);
+    if (nameInput) setTimeout(() => nameInput.focus({ preventScroll: true }), 50);
   }
 
   function closeInlineCreateCategoryPanel() {
@@ -3763,12 +3859,19 @@
         if (!menuBtn || !menuDropdown) return;
         const rect = menuBtn.getBoundingClientRect();
         menuDropdown.style.position = 'fixed';
-        menuDropdown.style.left = `${rect.right + 10}px`;
+        menuDropdown.style.right = 'auto';
         menuDropdown.style.zIndex = '100000';
 
         const isEditOpen = editPanel && !editPanel.classList.contains('hidden');
-        menuDropdown.style.width = isEditOpen ? '210px' : 'max-content';
-        menuDropdown.style.maxWidth = '215px';
+        const targetWidth = isEditOpen ? Math.min(215, window.innerWidth - 20) : Math.min(165, window.innerWidth - 20);
+        menuDropdown.style.width = isEditOpen ? `${targetWidth}px` : 'max-content';
+        menuDropdown.style.maxWidth = `${Math.min(220, window.innerWidth - 20)}px`;
+
+        let left = rect.right + 10;
+        if (left + targetWidth > window.innerWidth - 10) {
+          left = Math.max(10, Math.min(rect.right - targetWidth, window.innerWidth - targetWidth - 10));
+        }
+        menuDropdown.style.left = `${left}px`;
 
         let expectedHeight = 110;
         if (isEditOpen) {
@@ -3776,13 +3879,14 @@
         }
 
         let top = rect.top - 5;
-        if (top + expectedHeight > window.innerHeight - 15) {
-          top = window.innerHeight - expectedHeight - 15;
+        if (top + expectedHeight > window.innerHeight - 12) {
+          top = window.innerHeight - expectedHeight - 12;
         }
         if (top < 10) top = 10;
 
         menuDropdown.style.top = `${top}px`;
-        menuDropdown.style.maxHeight = `calc(100vh - 30px)`;
+        menuDropdown.style.maxHeight = `${Math.max(120, window.innerHeight - top - 12)}px`;
+        menuDropdown.style.overflowY = 'auto';
       };
 
       if (menuDropdown) {
@@ -3804,6 +3908,7 @@
           const isHidden = menuDropdown.classList.toggle('hidden');
 
           if (!isHidden) {
+            markSidebarMenuOpened();
             adjustCatDropdownPosition(false);
           }
         });
@@ -3814,8 +3919,9 @@
           e.stopPropagation();
           mainPanel.classList.add('hidden');
           editPanel.classList.remove('hidden');
+          markSidebarMenuOpened();
           adjustCatDropdownPosition(false);
-          if (nameInput) setTimeout(() => nameInput.focus(), 50);
+          if (nameInput) setTimeout(() => nameInput.focus({ preventScroll: true }), 50);
         });
       }
 
@@ -3871,7 +3977,7 @@
             adjustCatDropdownPosition(true);
             if (iconSearch) {
               iconSearch.value = '';
-              setTimeout(() => iconSearch.focus(), 50);
+              setTimeout(() => iconSearch.focus({ preventScroll: true }), 50);
             }
           } else {
             iconPopover.classList.add('hidden');
@@ -4402,7 +4508,7 @@
       <div class="stats-grid mt-4">
         <div class="stat-card glass-panel">
           <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
-          <div>
+          <div class="stat-details">
             <span class="stat-value">${weakItems.length}</span>
             <span class="stat-label">Weak / Vulnerable Passwords</span>
           </div>
@@ -4410,7 +4516,7 @@
 
         <div class="stat-card glass-panel">
           <div class="stat-icon yellow"><i class="fa-solid fa-copy"></i></div>
-          <div>
+          <div class="stat-details">
             <span class="stat-value">${reusedItems.length}</span>
             <span class="stat-label">Reused Across Accounts</span>
           </div>
@@ -4430,23 +4536,23 @@
           ` : ''}
 
           ${weakItems.map(item => `
-            <div class="item-body mt-2">
-              <div style="flex:1; min-width:0; padding-right:1rem; word-break:break-all; overflow-wrap:anywhere;">
+            <div class="item-body audit-item-row mt-2">
+              <div class="audit-item-info">
                 <strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted); font-size:0.85rem;">(${escapeHtml(item.username || 'No user')})</span>
                 ${item._isStale ? '<span class="badge-pill ml-2" style="white-space:nowrap; background:#fbbf24; color:#000;"><i class="fa-solid fa-triangle-exclamation"></i> Outdated</span>' : ''}
                 ${item._stScore === 'weak' || item._stScore === 'fair' ? '<span class="badge-pill weak ml-2" style="white-space:nowrap;">Weak</span>' : ''}
               </div>
-              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}">Fix Password</button>
+              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
             </div>
           `).join('')}
 
           ${reusedItems.map(item => `
-            <div class="item-body mt-2">
-              <div style="flex:1; min-width:0; padding-right:1rem; word-break:break-all; overflow-wrap:anywhere;">
+            <div class="item-body audit-item-row mt-2">
+              <div class="audit-item-info">
                 <strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted); font-size:0.85rem;">(${escapeHtml(item.username || 'No user')})</span>
                 <span class="badge-pill fair ml-2" style="white-space:nowrap;">Reused</span>
               </div>
-              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}">Fix Password</button>
+              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
             </div>
           `).join('')}
         </div>
@@ -4950,6 +5056,10 @@
         const popover = document.getElementById('icon-picker-popover');
         if (popover) popover.classList.add('hidden');
       }
+      if (!e.target.closest('#btn-choose-item-icon') && !e.target.closest('#item-icon-popover')) {
+        const itemPopover = document.getElementById('item-icon-popover');
+        if (itemPopover) itemPopover.classList.add('hidden');
+      }
     });
 
     const btnCloseMoveModal = document.getElementById('btn-close-move-modal');
@@ -5013,15 +5123,53 @@
     const itemIconSearch = document.getElementById('item-icon-search');
     const btnResetItemIcon = document.getElementById('btn-reset-item-icon');
 
+    const positionItemIconPopover = () => {
+      if (!btnChooseItemIcon || !itemIconPopover) return;
+      const rect = btnChooseItemIcon.getBoundingClientRect();
+      const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+      const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+      const popW = Math.min(290, window.innerWidth - 24);
+      itemIconPopover.style.position = 'fixed';
+      itemIconPopover.style.width = `${popW}px`;
+      itemIconPopover.style.right = 'auto';
+      itemIconPopover.style.zIndex = '10005';
+
+      let left = rect.right - popW;
+      if (left < 12) left = Math.max(12, rect.left);
+      if (left + popW > window.innerWidth - 12) {
+        left = Math.max(12, window.innerWidth - popW - 12);
+      }
+      itemIconPopover.style.left = `${left}px`;
+
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+      const spaceAbove = Math.max(0, rect.top - topBound - 6);
+      const iconGrid = document.getElementById('item-icon-grid');
+
+      if (spaceBelow >= 175 || spaceBelow >= spaceAbove) {
+        itemIconPopover.style.top = `${Math.round(rect.bottom + 6)}px`;
+        itemIconPopover.style.bottom = 'auto';
+        const avail = Math.max(120, spaceBelow);
+        itemIconPopover.style.maxHeight = `${Math.min(320, avail)}px`;
+        if (iconGrid) iconGrid.style.maxHeight = `${Math.min(210, Math.max(76, avail - 92))}px`;
+      } else {
+        itemIconPopover.style.top = 'auto';
+        itemIconPopover.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+        const avail = Math.max(120, spaceAbove);
+        itemIconPopover.style.maxHeight = `${Math.min(320, avail)}px`;
+        if (iconGrid) iconGrid.style.maxHeight = `${Math.min(210, Math.max(76, avail - 92))}px`;
+      }
+    };
+
     if (btnChooseItemIcon && itemIconPopover) {
       btnChooseItemIcon.addEventListener('click', (e) => {
         e.stopPropagation();
         const isHidden = itemIconPopover.classList.toggle('hidden');
         if (!isHidden) {
           renderItemIconGrid();
+          positionItemIconPopover();
           if (itemIconSearch) {
             itemIconSearch.value = '';
-            setTimeout(() => itemIconSearch.focus(), 50);
+            setTimeout(() => itemIconSearch.focus({ preventScroll: true }), 50);
           }
         }
       });
@@ -5134,12 +5282,14 @@
         if (isHidden) {
           renderInlineCreateIconGrid();
           inlineCreateIconPopover.classList.remove('hidden');
+          adjustInlineCreatePanelPosition(true);
           if (inlineCreateIconSearch) {
             inlineCreateIconSearch.value = '';
-            setTimeout(() => inlineCreateIconSearch.focus(), 50);
+            setTimeout(() => inlineCreateIconSearch.focus({ preventScroll: true }), 50);
           }
         } else {
           inlineCreateIconPopover.classList.add('hidden');
+          adjustInlineCreatePanelPosition(false);
         }
       });
     }
@@ -5210,6 +5360,19 @@
     }
     if (DOM.mobileMenuClose) DOM.mobileMenuClose.addEventListener('click', closeMobileMenu);
     if (DOM.mobileBackdrop) DOM.mobileBackdrop.addEventListener('click', closeMobileMenu);
+
+    const handleViewportChange = () => {
+      if (window.innerWidth > 992) {
+        closeMobileMenu();
+      }
+      document.querySelectorAll('.card-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+      document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+      const itemPop = document.getElementById('item-icon-popover');
+      if (itemPop) itemPop.classList.add('hidden');
+      closeInlineCreateCategoryPanel();
+    };
+    window.addEventListener('resize', handleViewportChange, { passive: true });
+    window.addEventListener('orientationchange', handleViewportChange, { passive: true });
 
     if (DOM.itemPassword) {
       DOM.itemPassword.addEventListener('input', (e) => {
@@ -5401,12 +5564,37 @@
       window.addEventListener(evt, resetAutoLockTimer, { passive: true });
     });
 
-    window.addEventListener('scroll', () => {
-      document.querySelectorAll('.card-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+    const closeFloatingMenusOnScroll = () => {
+      document.querySelectorAll('.item-card .card-dropdown-menu:not(.hidden)').forEach(m => {
+        m.classList.add('hidden');
+        const c = m.closest('.item-card');
+        if (c) c.classList.remove('dropdown-open');
+      });
       document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       const bulkMoveFlyout = document.getElementById('bulk-move-flyout');
       if (bulkMoveFlyout) bulkMoveFlyout.classList.add('hidden');
-    }, { passive: true });
+      const itemIconPop = document.getElementById('item-icon-popover');
+      if (itemIconPop) itemIconPop.classList.add('hidden');
+      document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
+        w.classList.remove('open');
+        const m = w.querySelector('.custom-select-menu');
+        if (m) m.style.display = 'none';
+      });
+    };
+
+    window.addEventListener('scroll', closeFloatingMenusOnScroll, { passive: true });
+    const contentScrollEl = document.querySelector('.content-scroll');
+    if (contentScrollEl) {
+      contentScrollEl.addEventListener('scroll', closeFloatingMenusOnScroll, { passive: true });
+    }
+    if (DOM.sidebar) {
+      DOM.sidebar.addEventListener('scroll', () => {
+        if (Date.now() - lastSidebarMenuOpenAt < 300) return;
+        if (Math.abs(DOM.sidebar.scrollTop - lastSidebarScrollTop) < 12) return;
+        document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+        closeInlineCreateCategoryPanel();
+      }, { passive: true });
+    }
 
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === '/') {
@@ -5556,7 +5744,34 @@
         
         if (!isOpen) {
           wrapper.classList.add('open');
+          menu.classList.remove('open-up');
+          menu.style.left = '';
+          menu.style.right = '';
+          menu.style.maxHeight = '';
           menu.style.display = 'flex';
+
+          const trigRect = trigger.getBoundingClientRect();
+          const menuRect = menu.getBoundingClientRect();
+          const spaceBelow = window.innerHeight - trigRect.bottom - 12;
+          const spaceAbove = trigRect.top - 12;
+
+          if (menuRect.bottom > window.innerHeight - 12 && spaceAbove > spaceBelow) {
+            menu.classList.add('open-up');
+            menu.style.maxHeight = `${Math.max(120, Math.min(300, spaceAbove))}px`;
+          } else {
+            menu.style.maxHeight = `${Math.max(120, Math.min(300, spaceBelow))}px`;
+          }
+
+          const adjustedRect = menu.getBoundingClientRect();
+          if (adjustedRect.right > window.innerWidth - 12) {
+            menu.style.left = 'auto';
+            menu.style.right = '0';
+          }
+          const leftCheck = menu.getBoundingClientRect();
+          if (leftCheck.left < 12) {
+            menu.style.left = '0';
+            menu.style.right = 'auto';
+          }
         }
       });
       
