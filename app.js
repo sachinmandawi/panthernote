@@ -569,13 +569,17 @@
 
   // --- MOBILE DRAWER HANDLERS ---
   function openMobileMenu() {
-    if (DOM.sidebar) DOM.sidebar.classList.add('mobile-open');
-    if (DOM.mobileBackdrop) DOM.mobileBackdrop.classList.add('active');
+    const sb = DOM.sidebar || document.querySelector('.sidebar');
+    const mb = DOM.mobileBackdrop || document.getElementById('mobile-backdrop');
+    if (sb) sb.classList.add('mobile-open');
+    if (mb) mb.classList.add('active');
   }
 
   function closeMobileMenu() {
-    if (DOM.sidebar) DOM.sidebar.classList.remove('mobile-open');
-    if (DOM.mobileBackdrop) DOM.mobileBackdrop.classList.remove('active');
+    const sb = DOM.sidebar || document.querySelector('.sidebar');
+    const mb = DOM.mobileBackdrop || document.getElementById('mobile-backdrop');
+    if (sb) sb.classList.remove('mobile-open');
+    if (mb) mb.classList.remove('active');
   }
 
   // --- TOAST NOTIFICATIONS ---
@@ -996,9 +1000,9 @@
       } else {
         const lTime = getItemVersionTime(li);
         const rTime = getItemVersionTime(existing);
-        const lSize = JSON.stringify(li.blocks || []).length;
-        const rSize = JSON.stringify(existing.blocks || []).length;
-        if (lTime > rTime || (lTime === rTime && lSize > rSize)) {
+        const lRich = JSON.stringify(li.blocks || []).length + JSON.stringify(li.customFields || []).length + JSON.stringify(li.linkedIds || []).length;
+        const rRich = JSON.stringify(existing.blocks || []).length + JSON.stringify(existing.customFields || []).length + JSON.stringify(existing.linkedIds || []).length;
+        if (lTime > rTime || (lTime === rTime && lRich > rRich)) {
           itemMap.set(key, li);
         }
       }
@@ -1012,7 +1016,11 @@
       if (!lc || lc.id === undefined || lc.id === null) return;
       const key = String(lc.id);
       const existing = catMap.get(key);
-      if (!existing || getTimeVal(lc.updatedAt || lc.createdAt) >= getTimeVal(existing.updatedAt || existing.createdAt)) {
+      const lCatTime = getTimeVal(lc.updatedAt || lc.createdAt);
+      const rCatTime = getTimeVal(existing?.updatedAt || existing?.createdAt);
+      const lCatSchemaLen = JSON.stringify(lc.schemaProps || []).length;
+      const rCatSchemaLen = JSON.stringify(existing?.schemaProps || []).length;
+      if (!existing || lCatTime > rCatTime || (lCatTime === rCatTime && lCatSchemaLen > rCatSchemaLen)) {
         catMap.set(key, { ...lc });
       }
     });
@@ -2558,18 +2566,156 @@
     return s.trim() || str;
   }
 
-  function getNotionPillClass(val = '') {
+  function getNotionPillClass(val = '', propDef = null) {
     const s = String(val || '').trim().toLowerCase();
     if (!s) return 'notion-pill-gray';
-    if (/^(done|complete|completed|active|yes|paid|pass|verified|live)$/.test(s)) return 'notion-pill-green';
-    if (/^(in progress|progress|studying|review|planned|ongoing|doing)$/.test(s)) return 'notion-pill-blue';
-    if (/^(high|urgent|overdue|no|fail|failed|blocked|error)$/.test(s)) return 'notion-pill-red';
+    if (propDef && Array.isArray(propDef.options)) {
+      const opt = propDef.options.find(o => String(o.name || '').trim().toLowerCase() === s);
+      if (opt && opt.color) {
+        const c = String(opt.color).toLowerCase();
+        if (c === 'default' || c === 'gray') return 'notion-pill-gray';
+        if (['brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'].includes(c)) {
+          return `notion-pill-${c}`;
+        }
+      }
+    }
+    if (/^(not started|new|unassigned|none|todo|backlog)$/.test(s)) return 'notion-pill-gray';
+    if (/^(done|complete|completed|mastered|active|yes|paid|pass|verified|live|biology)$/.test(s)) return 'notion-pill-green';
+    if (/^(in progress|progress|studying|review|planned|ongoing|doing|archived|chemistry)$/.test(s)) return 'notion-pill-blue';
+    if (/^(physics)$/.test(s)) return 'notion-pill-purple';
+    if (/^(high|urgent|overdue|no|fail|failed|blocked|error|hard)$/.test(s)) return 'notion-pill-red';
     if (/^(medium|pending|wait|waiting|paused)$/.test(s)) return 'notion-pill-orange';
-    if (/^(todo|to do|later|draft|note|next)$/.test(s)) return 'notion-pill-yellow';
+    if (/^(easy|to do|later|draft|note|next)$/.test(s)) return 'notion-pill-yellow';
     const pal = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
     let h = 0;
     for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
     return `notion-pill-${pal[h % pal.length]}`;
+  }
+
+  function updateVaultItemCustomProp(item, propName, nextVal, propType = '', scKey = '') {
+    if (!item) return;
+    if (scKey && ['username', 'email', 'mobile', 'password', 'url', 'pin'].includes(scKey)) {
+      item[scKey] = nextVal;
+    } else {
+      if (!Array.isArray(item.customFields)) item.customFields = [];
+      const cf = item.customFields.find(f => String(f.label || '').toLowerCase() === String(propName || '').toLowerCase());
+      if (cf) {
+        cf.value = nextVal;
+        if (propType && !cf.type) cf.type = propType;
+      } else {
+        item.customFields.push({ label: propName, value: nextVal, type: propType || 'text', isSecret: false });
+      }
+    }
+    item.updatedAt = Date.now();
+    if (notionState.editingId && String(notionState.editingId) === String(item.id)) {
+      const matchP = notionState.properties.find(p => String(p.label || '').toLowerCase() === String(propName || '').toLowerCase());
+      if (matchP) {
+        matchP.value = nextVal;
+        renderNotionProperties();
+      }
+    }
+    saveLocalData();
+  }
+
+  function openNotionOptionPopover({ anchorEl, propDef, currentVal = '', isMulti = false, existingRowValues = [], onSelect }) {
+    const pop = document.getElementById('notion-option-popover');
+    if (!pop || !anchorEl) return;
+    closeAllNotionPopovers('notion-option-popover');
+
+    const map = new Map();
+    const addOpt = (name, color = '') => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const k = clean.toLowerCase();
+      if (!map.has(k)) map.set(k, { name: clean, color });
+    };
+
+    if (propDef && Array.isArray(propDef.options)) {
+      propDef.options.forEach(o => addOpt(o.name, o.color));
+    }
+    if (propDef && propDef.type === 'status' && map.size === 0) {
+      addOpt('Not started', 'default');
+      addOpt('In progress', 'blue');
+      addOpt('Done', 'green');
+    }
+    (existingRowValues || []).forEach(raw => {
+      String(raw || '').split(/,\s*/).forEach(part => addOpt(part));
+    });
+
+    const selectedSet = new Set(
+      String(currentVal || '').split(/,\s*/).map(s => s.trim().toLowerCase()).filter(Boolean)
+    );
+
+    const renderOpts = (query = '') => {
+      const q = query.trim().toLowerCase();
+      const opts = Array.from(map.values()).filter(o => !q || o.name.toLowerCase().includes(q));
+      const listHtml = opts.map(o => {
+        const isSel = selectedSet.has(o.name.toLowerCase());
+        const pillCls = getNotionPillClass(o.name, propDef || (o.color ? { options: [o] } : null));
+        return `
+          <button type="button" class="notion-opt-item ${isSel ? 'active' : ''}" data-opt-val="${escapeHtml(o.name)}">
+            <span class="notion-pill ${pillCls}">${escapeHtml(o.name)}</span>
+            ${isSel ? '<i class="fa-solid fa-check" style="font-size:0.7rem; color:var(--accent-purple);"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      const canCreate = query.trim() && !Array.from(map.keys()).includes(q);
+      const listEl = pop.querySelector('.notion-opt-list');
+      if (listEl) {
+        listEl.innerHTML = listHtml +
+          (canCreate ? `<button type="button" class="notion-opt-item" data-create-val="${escapeHtml(query.trim())}"><span style="color:var(--text-muted);">Create</span> <span class="notion-pill ${getNotionPillClass(query.trim(), propDef)}">${escapeHtml(query.trim())}</span></button>` : '') +
+          (selectedSet.size > 0 ? `<button type="button" class="notion-opt-item" data-clear-opt="1" style="color:var(--text-dim); margin-top:4px; border-top:1px solid rgba(255,255,255,0.06);"><i class="fa-solid fa-eraser"></i> Clear selection</button>` : '');
+
+        listEl.querySelectorAll('[data-opt-val], [data-create-val]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = btn.dataset.optVal || btn.dataset.createVal;
+            if (!val) return;
+            addOpt(val);
+            if (isMulti) {
+              const k = val.toLowerCase();
+              if (selectedSet.has(k)) selectedSet.delete(k);
+              else selectedSet.add(k);
+              const nextStr = Array.from(map.values()).filter(o => selectedSet.has(o.name.toLowerCase())).map(o => o.name).join(', ');
+              if (onSelect) onSelect(nextStr);
+              renderOpts(pop.querySelector('.notion-opt-search')?.value || '');
+            } else {
+              if (onSelect) onSelect(val);
+              pop.classList.add('hidden');
+            }
+          });
+        });
+        listEl.querySelector('[data-clear-opt]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedSet.clear();
+          if (onSelect) onSelect('');
+          pop.classList.add('hidden');
+        });
+      }
+    };
+
+    pop.innerHTML = `
+      <input type="text" class="notion-pop-search notion-opt-search" placeholder="Search or add option...">
+      <div class="notion-opt-list"></div>
+    `;
+    renderOpts('');
+    const inp = pop.querySelector('.notion-opt-search');
+    inp?.addEventListener('click', e => e.stopPropagation());
+    inp?.addEventListener('input', () => renderOpts(inp.value));
+    inp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && inp.value.trim()) {
+        e.preventDefault();
+        const firstBtn = pop.querySelector('.notion-opt-list [data-opt-val], .notion-opt-list [data-create-val]');
+        if (firstBtn) firstBtn.click();
+      } else if (e.key === 'Escape') {
+        pop.classList.add('hidden');
+      }
+    });
+
+    pop.classList.remove('hidden');
+    positionNotionPopover(pop, anchorEl, { width: 225, maxHeight: 300 });
+    setTimeout(() => inp?.focus({ preventScroll: true }), 20);
   }
 
   function formatNotionInlineRichText(rawText, isShared = false) {
@@ -3205,7 +3351,7 @@
     if (state.currentViewMode === 'table') {
       const activeDbCat = (state.customCategories || []).find(c => String(c.id) === String(state.currentCategory));
       const schemaCols = (activeDbCat && Array.isArray(activeDbCat.schemaProps) && activeDbCat.schemaProps.length > 0)
-        ? activeDbCat.schemaProps.slice(0, 6)
+        ? activeDbCat.schemaProps.slice(0, 8)
         : null;
       const limit = Math.max(200, state.vaultRenderLimit || 200);
       const visibleRows = items.slice(0, limit);
@@ -3218,7 +3364,26 @@
           const isChecked = /^(yes|true|1|done|✓)$/i.test(String(val || '').trim());
           return `<input type="checkbox" class="notion-todo-checkbox btn-tbl-chk" data-item-id="${escapeHtml(it.id)}" data-prop="${escapeHtml(propDef.name)}" ${isChecked ? 'checked' : ''} style="margin:0;">`;
         }
+        if (['select', 'status', 'multi_select'].includes(propDef.type)) {
+          const vals = String(val || '').split(/,\s*/).filter(Boolean).slice(0, 3);
+          const chips = vals.length > 0
+            ? vals.map(v => `<span class="notion-pill ${getNotionPillClass(v, propDef)}">${escapeHtml(v)}</span>`).join(' ')
+            : `<span style="color:var(--text-dim); font-size:0.74rem;">Set...</span>`;
+          return `<button type="button" class="notion-pill-btn btn-tbl-opt" data-item-id="${escapeHtml(it.id)}" data-prop="${escapeHtml(propDef.name)}" data-ptype="${escapeHtml(propDef.type)}" style="background:transparent; padding:1px 0; display:inline-flex; flex-wrap:wrap; gap:0.25rem;" title="Click to change ${escapeHtml(propDef.name)}">${chips}</button>`;
+        }
         if (!val) return '<span style="color:var(--text-dim);">—</span>';
+        if (propDef.type === 'relation') {
+          const relParts = String(val).split(/,\s*/).filter(Boolean).slice(0, 3);
+          const chips = relParts.map(rp => {
+            const linkedTarget = (Array.isArray(it.linkedIds) ? it.linkedIds : []).map(lid => state.vaultItems.find(v => String(v.id) === String(lid))).find(v => v && String(v.title || '').trim().toLowerCase() === rp.toLowerCase()) ||
+              state.vaultItems.find(v => !v.deleted && String(v.title || '').trim().toLowerCase() === rp.toLowerCase());
+            if (linkedTarget) {
+              return `<button type="button" class="mention-link-chip btn-tbl-rel" data-rel-id="${escapeHtml(linkedTarget.id)}" title="Open ${escapeHtml(linkedTarget.title)}">${escapeHtml(rp)}</button>`;
+            }
+            return `<span class="notion-pill notion-pill-gray">${escapeHtml(rp)}</span>`;
+          }).join(' ');
+          return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">${chips}</div>`;
+        }
         if (isSecretProp) {
           return `
             <div style="display:flex; align-items:center; justify-content:space-between; gap:0.3rem;">
@@ -3228,12 +3393,6 @@
               </span>
             </div>
           `;
-        }
-        if (['select', 'status', 'multi_select'].includes(propDef.type)) {
-          const chips = String(val).split(/,\s*/).filter(Boolean).slice(0, 3).map(v =>
-            `<span class="notion-pill ${getNotionPillClass(v)}">${escapeHtml(v)}</span>`
-          ).join(' ');
-          return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">${chips}</div>`;
         }
         return `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:0.3rem;">
@@ -3335,14 +3494,40 @@
         chk.addEventListener('change', () => {
           const item = state.vaultItems.find(v => String(v.id) === String(chk.dataset.itemId));
           if (!item) return;
-          if (!Array.isArray(item.customFields)) item.customFields = [];
-          const cf = item.customFields.find(f => f.label === chk.dataset.prop);
-          const nextVal = chk.checked ? 'Yes' : '';
-          if (cf) cf.value = nextVal;
-          else item.customFields.push({ label: chk.dataset.prop, value: nextVal, type: 'checkbox', isSecret: false });
-          item.updatedAt = Date.now();
-          saveLocalData();
+          updateVaultItemCustomProp(item, chk.dataset.prop, chk.checked ? 'Yes' : '', 'checkbox');
           showToast(chk.checked ? 'Checked' : 'Unchecked', 'info');
+        });
+      });
+      wrap.querySelectorAll('.btn-tbl-opt').forEach(optBtn => {
+        optBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = state.vaultItems.find(v => String(v.id) === String(optBtn.dataset.itemId));
+          const propName = optBtn.dataset.prop;
+          if (!item || !propName) return;
+          const propDef = activeDbCat?.schemaProps?.find(s => String(s.name || '').toLowerCase() === propName.toLowerCase()) || { name: propName, type: optBtn.dataset.ptype || 'select' };
+          const cf = Array.isArray(item.customFields) ? item.customFields.find(f => String(f.label || '').toLowerCase() === propName.toLowerCase()) : null;
+          const curVal = cf ? cf.value : '';
+          const existingVals = items.map(it => {
+            const c = Array.isArray(it.customFields) ? it.customFields.find(f => String(f.label || '').toLowerCase() === propName.toLowerCase()) : null;
+            return c ? c.value : '';
+          }).filter(Boolean);
+          openNotionOptionPopover({
+            anchorEl: optBtn,
+            propDef,
+            currentVal: curVal,
+            isMulti: propDef.type === 'multi_select',
+            existingRowValues: existingVals,
+            onSelect: (nextVal) => {
+              updateVaultItemCustomProp(item, propName, nextVal, propDef.type);
+              renderVault();
+            }
+          });
+        });
+      });
+      wrap.querySelectorAll('.btn-tbl-rel').forEach(relBtn => {
+        relBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (relBtn.dataset.relId) openPreviewModal(relBtn.dataset.relId, { pushHistory: true });
         });
       });
       fragment.appendChild(wrap);
@@ -5896,6 +6081,7 @@
     { group: 'Basic blocks', type: 'bookmark', title: 'Web Bookmark', desc: 'Save a clickable website link block.', icon: '🔖', shortcut: '/bookmark' },
     { group: 'Basic blocks', type: 'media', title: 'File / Media Link', desc: 'Attach a safe external media/file card.', icon: '📎', shortcut: '/file' },
     { group: 'Basic blocks', type: 'embed', title: 'Embed / Widget', desc: 'Embed Clock, Calendar, or Web Link widget.', icon: '🧩', shortcut: '/embed' },
+    { group: 'Basic blocks', type: 'button', title: 'Action Button', desc: 'Clickable button to add a quick entry.', icon: '🔘', shortcut: '/button' },
     { group: 'Vault & Security', type: 'password', title: 'Password Field', desc: 'Masked password with generator & audit.', icon: '🔑', shortcut: '/password' },
     { group: 'Vault & Security', type: 'totp', title: '2FA Authenticator (TOTP)', desc: 'Live 30-second 6-digit OTP code.', icon: '🛡️', shortcut: '/2fa' },
     { group: 'Vault & Security', type: 'secret', title: 'Secret / API Key', desc: 'Masked key, PIN, or token block.', icon: '🗝️', shortcut: '/secret' },
@@ -5949,6 +6135,7 @@
     if (type === 'child_db') { base.dbCatId = ''; base.title = 'Untitled Database'; }
     if (type === 'media') { base.mediaKind = 'file'; base.url = ''; base.caption = ''; }
     if (type === 'embed') { base.url = ''; base.caption = ''; }
+    if (type === 'button') { base.label = 'New Action'; }
     if (type === 'password') base.label = 'Password';
     if (type === 'totp') base.label = '2FA Secret (TOTP)';
     if (type === 'secret') base.label = 'Secret / API Key';
@@ -5973,6 +6160,7 @@
       'notion-slash-menu',
       'notion-block-menu',
       'notion-sidebar-menu',
+      'notion-option-popover',
       'notion-selection-toolbar'
     ].forEach(id => {
       if (id === exceptId) return;
@@ -6003,7 +6191,7 @@
       if (Array.isArray(b.rows)) clone.rows = b.rows.map(r => [...r]);
       if (Array.isArray(b.children)) clone.children = sanitizeNotionBlocksForSave(b.children);
       if (Array.isArray(b.columns)) clone.columns = b.columns.map(col => sanitizeNotionBlocksForSave(col));
-      const keepEmpty = ['divider', 'table', 'columns', 'child_page', 'child_db', 'media', 'embed'].includes(b.type);
+      const keepEmpty = ['divider', 'table', 'columns', 'child_page', 'child_db', 'media', 'embed', 'button'].includes(b.type);
       if (keepEmpty) { out.push(clone); continue; }
       if (b.type === 'toggle') {
         if ((b.text && b.text.trim()) || (b.body && b.body.trim()) || (clone.children && clone.children.length > 0)) out.push(clone);
@@ -6027,6 +6215,7 @@
 
     notionState.properties.forEach(p => {
       if (p.key === 'custom') {
+        if (p.fromSchema && !String(p.value || '').trim()) return;
         if ((p.label && p.label.trim()) || (p.value && p.value.trim())) {
           customFields.push({ label: (p.label || 'Custom').trim(), value: p.value || '', isSecret: !!p.isSecret, type: p.propType || '' });
         }
@@ -6372,23 +6561,77 @@
     }
 
     // 2. Dynamic Typed / Custom Property Rows
+    const activeParentDbCat = (state.customCategories || []).find(c => String(c.id) === String(notionState.type));
+    const sameDbItems = activeParentDbCat
+      ? (state.vaultItems || []).filter(v => v && !v.deleted && String(v.type) === String(activeParentDbCat.id))
+      : [];
+
     notionState.properties.forEach(prop => {
       const def = NOTION_PROPERTY_DEFS.find(d => d.key === prop.key) || NOTION_PROPERTY_DEFS.find(d => d.key === 'custom');
       const row = document.createElement('div');
       row.className = 'notion-prop-row';
       row.dataset.propId = prop.id;
 
-      const keyHtml = prop.key === 'custom'
-        ? `<div class="notion-prop-key"><i class="${def.icon}"></i><input type="text" class="notion-prop-custom-label-input" value="${escapeHtml(prop.label)}" placeholder="Property name"></div>`
-        : `<div class="notion-prop-key"><i class="${def.icon}"></i><span class="notion-prop-key-label">${escapeHtml(def.label)}</span></div>`;
+      const pType = prop.propType || '';
+      const propIconMap = {
+        status: 'fa-regular fa-circle-dot',
+        select: 'fa-regular fa-circle-chevron-down',
+        multi_select: 'fa-solid fa-list',
+        checkbox: 'fa-regular fa-square-check',
+        date: 'fa-regular fa-calendar',
+        number: 'fa-solid fa-hashtag',
+        relation: 'fa-solid fa-arrow-up-right-from-square',
+        formula: 'fa-solid fa-square-root-variable',
+        rollup: 'fa-solid fa-sigma',
+        files: 'fa-solid fa-paperclip',
+        people: 'fa-regular fa-user',
+        created_time: 'fa-regular fa-clock',
+        last_edited_time: 'fa-regular fa-clock'
+      };
+      const dispIcon = (prop.key === 'custom' && propIconMap[pType]) ? propIconMap[pType] : def.icon;
+
+      const keyHtml = (prop.key === 'custom' && prop.fromSchema)
+        ? `<div class="notion-prop-key"><i class="${dispIcon}"></i><span class="notion-prop-key-label" title="${escapeHtml(prop.label)}">${escapeHtml(prop.label)}</span></div>`
+        : (prop.key === 'custom'
+          ? `<div class="notion-prop-key"><i class="${dispIcon}"></i><input type="text" class="notion-prop-custom-label-input" value="${escapeHtml(prop.label)}" placeholder="Property name"></div>`
+          : `<div class="notion-prop-key"><i class="${dispIcon}"></i><span class="notion-prop-key-label">${escapeHtml(def.label)}</span></div>`);
 
       const showSecretToggle = !!prop.isSecret;
       const inputType = (showSecretToggle && !prop.revealed) ? 'password' : 'text';
       const monoCls = (def.mono || showSecretToggle) ? 'is-mono' : '';
+      const schemaDef = activeParentDbCat?.schemaProps?.find(sp => String(sp.name || '').toLowerCase() === String(prop.label || '').toLowerCase()) ||
+        (prop.propOptions ? { name: prop.label, type: pType, options: prop.propOptions } : null);
 
-      const valControlHtml = def.multiline
-        ? `<textarea class="notion-prop-textarea" rows="2" placeholder="${escapeHtml(def.placeholder || 'Empty')}">${escapeHtml(prop.value)}</textarea>`
-        : `<input type="${inputType}" class="notion-prop-input ${monoCls}" value="${escapeHtml(prop.value)}" placeholder="${escapeHtml(def.placeholder || 'Empty')}" autocomplete="off">`;
+      let valControlHtml = '';
+      if (pType === 'checkbox') {
+        const isChk = /^(yes|true|1|done|✓)$/i.test(String(prop.value || '').trim());
+        valControlHtml = `<label style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; padding:2px 0;"><input type="checkbox" class="notion-todo-checkbox btn-prop-chk" ${isChk ? 'checked' : ''} style="margin:0;"><span style="font-size:0.82rem; color:${isChk ? '#f3f3f2' : 'var(--text-dim)'};">${isChk ? 'Yes' : 'No'}</span></label>`;
+      } else if (['status', 'select', 'multi_select'].includes(pType)) {
+        const parts = String(prop.value || '').split(/,\s*/).filter(Boolean);
+        const pillsHtml = parts.length > 0
+          ? parts.map(pv => `<span class="notion-pill ${getNotionPillClass(pv, schemaDef)}">${escapeHtml(pv)}</span>`).join(' ')
+          : `<span class="notion-prop-empty-pill">Empty</span>`;
+        valControlHtml = `<button type="button" class="notion-pill-btn btn-prop-opt-trigger" style="background:transparent; padding:1px 0; flex:1; justify-content:flex-start; flex-wrap:wrap; gap:0.28rem;">${pillsHtml}</button>`;
+      } else if (pType === 'relation') {
+        const relParts = String(prop.value || '').split(/,\s*/).filter(Boolean);
+        if (relParts.length > 0) {
+          const chips = relParts.map(rp => {
+            const linkedTarget = (state.editingLinkedIds || []).map(lid => state.vaultItems.find(v => String(v.id) === String(lid))).find(v => v && String(v.title || '').trim().toLowerCase() === rp.toLowerCase()) ||
+              state.vaultItems.find(v => !v.deleted && String(v.title || '').trim().toLowerCase() === rp.toLowerCase());
+            if (linkedTarget) {
+              return `<button type="button" class="mention-link-chip btn-prop-rel-open" data-rel-id="${escapeHtml(linkedTarget.id)}">↗ ${escapeHtml(rp)}</button>`;
+            }
+            return `<span class="notion-pill notion-pill-gray">${escapeHtml(rp)}</span>`;
+          }).join(' ');
+          valControlHtml = `<div style="display:flex; flex-wrap:wrap; gap:0.28rem; align-items:center; flex:1;">${chips}</div>`;
+        } else {
+          valControlHtml = `<span style="color:var(--text-dim); font-size:0.82rem; padding:2px 0; flex:1;">Empty</span>`;
+        }
+      } else {
+        valControlHtml = def.multiline
+          ? `<textarea class="notion-prop-textarea" rows="2" placeholder="${escapeHtml(def.placeholder || 'Empty')}">${escapeHtml(prop.value)}</textarea>`
+          : `<input type="${inputType}" class="notion-prop-input ${monoCls}" value="${escapeHtml(prop.value)}" placeholder="${escapeHtml(def.placeholder || 'Empty')}" ${prop.readOnly ? 'readonly' : ''} autocomplete="off">`;
+      }
 
       row.innerHTML = `
         ${keyHtml}
@@ -6398,10 +6641,10 @@
             <div class="notion-prop-actions">
               ${def.hasGen ? `<button type="button" class="notion-prop-act-btn btn-prop-gen" title="Generate Strong Password"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ''}
               ${prop.key === 'url' ? `<button type="button" class="notion-prop-act-btn btn-prop-open-url" title="Open URL"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : ''}
-              ${prop.key === 'custom' ? `<button type="button" class="notion-prop-act-btn btn-prop-toggle-secret-mode" title="Toggle Secret Masking"><i class="fa-solid ${prop.isSecret ? 'fa-lock' : 'fa-lock-open'}" style="${prop.isSecret ? 'color:var(--accent-purple);' : ''}"></i></button>` : ''}
+              ${prop.key === 'custom' && !prop.fromSchema ? `<button type="button" class="notion-prop-act-btn btn-prop-toggle-secret-mode" title="Toggle Secret Masking"><i class="fa-solid ${prop.isSecret ? 'fa-lock' : 'fa-lock-open'}" style="${prop.isSecret ? 'color:var(--accent-purple);' : ''}"></i></button>` : ''}
               ${showSecretToggle ? `<button type="button" class="notion-prop-act-btn btn-prop-reveal" title="Show/Hide"><i class="fa-regular ${prop.revealed ? 'fa-eye-slash' : 'fa-eye'}"></i></button>` : ''}
-              <button type="button" class="notion-prop-act-btn btn-prop-copy" title="Copy"><i class="fa-regular fa-copy"></i></button>
-              <button type="button" class="notion-prop-act-btn danger btn-prop-remove" title="Remove property"><i class="fa-solid fa-xmark"></i></button>
+              ${prop.value ? `<button type="button" class="notion-prop-act-btn btn-prop-copy" title="Copy"><i class="fa-regular fa-copy"></i></button>` : ''}
+              ${!prop.fromSchema ? `<button type="button" class="notion-prop-act-btn danger btn-prop-remove" title="Remove property"><i class="fa-solid fa-xmark"></i></button>` : ''}
             </div>
           </div>
           ${def.hasStrength ? `<div class="notion-prop-strength-track"><div class="strength-bar ${prop.value ? Generator.calculateStrength(prop.value).score : ''}" style="height:100%;"></div></div>` : ''}
@@ -6414,6 +6657,47 @@
           ` : ''}
         </div>
       `;
+
+      const propChk = row.querySelector('.btn-prop-chk');
+      if (propChk) {
+        propChk.disabled = !!notionState.locked;
+        propChk.addEventListener('change', () => {
+          prop.value = propChk.checked ? 'Yes' : '';
+          markNotionDirty(true);
+          renderNotionProperties();
+        });
+      }
+
+      const optTrigger = row.querySelector('.btn-prop-opt-trigger');
+      if (optTrigger) {
+        optTrigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (notionState.locked) return;
+          const existingVals = sameDbItems.map(it => {
+            const c = Array.isArray(it.customFields) ? it.customFields.find(f => String(f.label || '').toLowerCase() === String(prop.label || '').toLowerCase()) : null;
+            return c ? c.value : '';
+          }).filter(Boolean);
+          openNotionOptionPopover({
+            anchorEl: optTrigger,
+            propDef: schemaDef || { name: prop.label, type: pType },
+            currentVal: prop.value,
+            isMulti: pType === 'multi_select',
+            existingRowValues: existingVals,
+            onSelect: (nextVal) => {
+              prop.value = nextVal;
+              markNotionDirty(true);
+              renderNotionProperties();
+            }
+          });
+        });
+      }
+
+      row.querySelectorAll('.btn-prop-rel-open').forEach(relBtn => {
+        relBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (relBtn.dataset.relId) openPreviewModal(relBtn.dataset.relId, { pushHistory: true });
+        });
+      });
 
       const labelInp = row.querySelector('.notion-prop-custom-label-input');
       if (labelInp) {
@@ -7396,11 +7680,12 @@
     }
 
     if (blk.type === 'toggle') {
+      const hCls = blk.headingLevel ? ` is-h${blk.headingLevel}` : '';
       const head = document.createElement('div');
-      head.className = 'notion-blk-toggle-head';
+      head.className = 'notion-blk-toggle-head' + hCls;
       head.innerHTML = `<button type="button" class="notion-toggle-arrow ${blk.open ? 'is-open' : ''}" title="Toggle section"><i class="fa-solid fa-caret-right"></i></button>`;
       head.appendChild(createNotionInlineEditable(blk, {
-        placeholder: 'Toggle heading...',
+        placeholder: blk.headingLevel ? `Toggle heading ${blk.headingLevel}...` : 'Toggle heading...',
         extraStyle: 'font-weight:600;',
         bindFn: bindTextBlockEvents
       }));
@@ -7575,18 +7860,63 @@
       return;
     }
 
+    if (blk.type === 'button') {
+      const wrap = document.createElement('div');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notion-blk-button-btn';
+      btn.innerHTML = `<i class="fa-solid fa-bolt" style="font-size:0.75rem; color:var(--accent-purple);"></i><span>${escapeHtml(blk.label || blk.text || 'New Action')}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (notionState.locked) return;
+        const dbAfter = (activeList || []).find((b, bIdx) => bIdx > idx && b && b.type === 'child_db');
+        if (dbAfter && dbAfter.dbCatId) {
+          openAddModal({ type: dbAfter.dbCatId, parentId: notionState.editingId || 'workspace' });
+          return;
+        }
+        const nb = createNotionBlock('paragraph');
+        activeList.splice(idx + 1, 0, nb);
+        markNotionDirty(true);
+        renderNotionBlocks();
+        focusNotionBlockById(nb.id, 'start');
+      });
+      wrap.appendChild(btn);
+      content.appendChild(wrap);
+      return;
+    }
+
     if (blk.type === 'child_db') {
       const dbCat = (state.customCategories || []).find(c => String(c.id) === String(blk.dbCatId));
       const allRows = (state.vaultItems || []).filter(i => i && !i.deleted && !i.archived && String(i.type) === String(blk.dbCatId));
       if (!dbCat && allRows.length === 0) {
         const linkedNotice = document.createElement('div');
         linkedNotice.className = 'notion-linked-db-placeholder';
-        linkedNotice.innerHTML = `<i class="fa-solid fa-link"></i><span>Linked Database View (${escapeHtml(blk.title || 'Untitled')})</span>`;
+        const availCats = (state.customCategories || []).map(c => {
+          const cnt = (state.vaultItems || []).filter(v => !v.deleted && String(v.type) === String(c.id)).length;
+          return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${cnt})</option>`;
+        }).join('');
+        linkedNotice.innerHTML = `
+          <div style="display:flex; align-items:center; gap:0.45rem;">
+            <i class="fa-solid fa-link"></i>
+            <span>Linked Database View (${escapeHtml(blk.title || 'Untitled')})</span>
+          </div>
+          ${!notionState.locked ? `<select class="notion-linked-db-select" aria-label="Link to database"><option value="">Connect database...</option>${availCats}</select>` : ''}
+        `;
+        const selEl = linkedNotice.querySelector('.notion-linked-db-select');
+        selEl?.addEventListener('click', e => e.stopPropagation());
+        selEl?.addEventListener('change', () => {
+          const picked = (state.customCategories || []).find(c => String(c.id) === String(selEl.value));
+          if (!picked) return;
+          blk.dbCatId = picked.id;
+          blk.title = picked.name;
+          markNotionDirty(true);
+          renderNotionBlocks();
+        });
         content.appendChild(linkedNotice);
         return;
       }
 
-      const viewMode = blk._viewMode === 'gallery' ? 'gallery' : 'table';
+      const viewMode = ['table', 'board', 'list', 'gallery'].includes(blk._viewMode) ? blk._viewMode : 'table';
       const filterQ = String(blk._filter || '').trim().toLowerCase();
       const rows = filterQ ? allRows.filter(r =>
         (r.title && r.title.toLowerCase().includes(filterQ)) ||
@@ -7596,38 +7926,62 @@
         (Array.isArray(r.customFields) && r.customFields.some(f => String(f.value || '').toLowerCase().includes(filterQ)))
       ) : allRows;
 
-      const schemaCols = (dbCat && Array.isArray(dbCat.schemaProps) && dbCat.schemaProps.length > 0) ? dbCat.schemaProps.slice(0, 5) : null;
+      const schemaCols = (dbCat && Array.isArray(dbCat.schemaProps) && dbCat.schemaProps.length > 0) ? dbCat.schemaProps.slice(0, 8) : null;
       const box = document.createElement('div');
       box.className = 'notion-inline-db-block';
       const titleStr = blk.title || dbCat?.name || 'Database';
+
+      const getPropVal = (item, sc) => {
+        const cf = Array.isArray(item.customFields) ? item.customFields.find(f => String(f.label || '').toLowerCase() === String(sc.name || '').toLowerCase()) : null;
+        return cf ? cf.value : (item[sc.key] || '');
+      };
+
+      const renderIdbCell = (r, sc) => {
+        const v = getPropVal(r, sc);
+        const isSec = !!(sc.isSecret || /password|pin|cvv|secret|token|key/i.test(sc.name || ''));
+        if (sc.type === 'checkbox') {
+          const isChk = /^(yes|true|1|done|✓)$/i.test(String(v || '').trim());
+          return `<td><input type="checkbox" class="notion-todo-checkbox btn-idb-chk" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" ${isChk ? 'checked' : ''} style="margin:0;"></td>`;
+        }
+        if (['select', 'status', 'multi_select'].includes(sc.type)) {
+          const vals = String(v || '').split(/,\s*/).filter(Boolean).slice(0, 3);
+          const chips = vals.length > 0
+            ? vals.map(p => `<span class="notion-pill ${getNotionPillClass(p, sc)}">${escapeHtml(p)}</span>`).join(' ')
+            : `<span style="color:var(--text-dim); font-size:0.74rem;">Set...</span>`;
+          return `<td><button type="button" class="notion-pill-btn btn-idb-opt" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" data-ptype="${escapeHtml(sc.type)}" style="background:transparent; padding:1px 0; display:inline-flex; flex-wrap:wrap; gap:0.22rem;" title="Click to change ${escapeHtml(sc.name)}">${chips}</button></td>`;
+        }
+        if (!v) {
+          if (sc.readOnly) return `<td><span style="color:var(--text-dim);">—</span></td>`;
+          return `<td class="idb-editable-cell" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" data-ptype="${escapeHtml(sc.type || '')}" title="Double-click to edit"><span style="color:var(--text-dim);">—</span></td>`;
+        }
+        if (sc.type === 'relation') {
+          const relParts = String(v).split(/,\s*/).filter(Boolean).slice(0, 3);
+          const chips = relParts.map(rp => {
+            const linkedTarget = (Array.isArray(r.linkedIds) ? r.linkedIds : []).map(lid => state.vaultItems.find(x => String(x.id) === String(lid))).find(x => x && String(x.title || '').trim().toLowerCase() === rp.toLowerCase()) ||
+              state.vaultItems.find(x => !x.deleted && String(x.title || '').trim().toLowerCase() === rp.toLowerCase());
+            if (linkedTarget) {
+              return `<button type="button" class="mention-link-chip btn-idb-rel" data-rel-id="${escapeHtml(linkedTarget.id)}">${escapeHtml(rp)}</button>`;
+            }
+            return `<span class="notion-pill notion-pill-gray">${escapeHtml(rp)}</span>`;
+          }).join(' ');
+          return `<td><div style="display:flex; flex-wrap:wrap; gap:0.22rem;">${chips}</div></td>`;
+        }
+        if (isSec) return `<td><span style="font-family:var(--font-mono);">••••••••</span> <button type="button" class="notion-db-action-btn btn-idb-copy" data-val="${escapeHtml(v)}" title="Copy"><i class="fa-regular fa-copy"></i></button></td>`;
+        return `<td class="${sc.readOnly ? '' : 'idb-editable-cell'}" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" data-ptype="${escapeHtml(sc.type || '')}" title="${sc.readOnly ? escapeHtml(String(v)) : 'Double-click to edit'}" style="max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(String(v).slice(0, 50))}</td>`;
+      };
 
       const colHeaders = schemaCols
         ? `<th>Name</th>${schemaCols.map(c => `<th>${escapeHtml(c.name)}</th>`).join('')}<th></th>`
         : `<th>Name</th><th>Info</th><th>Secret</th><th>Tags</th><th></th>`;
 
-      const rowHtml = rows.slice(0, 45).map(r => {
+      const rowHtml = rows.slice(0, 60).map(r => {
         const secVal = r.password || r.pin || r.cvv || (Array.isArray(r.customFields) && r.customFields.find(f => f.isSecret && f.value)?.value) || '';
         const infoVal = [r.username, r.email, r.mobile, r.url].filter(Boolean)[0] ||
           (Array.isArray(r.customFields) && r.customFields.find(f => !f.isSecret && f.value)?.value) || '—';
         const tagsStr = Array.isArray(r.tags) && r.tags.length > 0
           ? r.tags.slice(0, 2).map(t => `<span class="notion-pill ${getNotionPillClass(t)}">${escapeHtml(t)}</span>`).join(' ')
           : '<span style="color:var(--text-dim);">—</span>';
-        const dynamicColsHtml = schemaCols ? schemaCols.map(sc => {
-          const cf = Array.isArray(r.customFields) ? r.customFields.find(f => String(f.label || '').toLowerCase() === String(sc.name || '').toLowerCase()) : null;
-          const v = cf ? cf.value : (r[sc.key] || '');
-          const isSec = !!(cf?.isSecret || sc.isSecret || /password|pin|cvv|secret|token|key/i.test(sc.name || ''));
-          if (sc.type === 'checkbox') {
-            const isChk = /^(yes|true|1|done|✓)$/i.test(String(v || '').trim());
-            return `<td><input type="checkbox" class="notion-todo-checkbox btn-idb-chk" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" ${isChk ? 'checked' : ''} style="margin:0;"></td>`;
-          }
-          if (!v) return `<td><span style="color:var(--text-dim);">—</span></td>`;
-          if (isSec) return `<td><span style="font-family:var(--font-mono);">••••••••</span> <button type="button" class="notion-db-action-btn btn-idb-copy" data-val="${escapeHtml(v)}" title="Copy"><i class="fa-regular fa-copy"></i></button></td>`;
-          if (['select', 'status', 'multi_select'].includes(sc.type)) {
-            const chips = String(v).split(/,\s*/).filter(Boolean).slice(0, 3).map(p => `<span class="notion-pill ${getNotionPillClass(p)}">${escapeHtml(p)}</span>`).join(' ');
-            return `<td>${chips}</td>`;
-          }
-          return `<td class="idb-editable-cell" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" title="Double-click to edit" style="max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(String(v).slice(0, 50))}</td>`;
-        }).join('') : `
+        const dynamicColsHtml = schemaCols ? schemaCols.map(sc => renderIdbCell(r, sc)).join('') : `
           <td style="max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(String(infoVal).slice(0, 48))}</td>
           <td>${secVal ? `<span style="font-family:var(--font-mono);">••••••••</span> <button type="button" class="notion-db-action-btn btn-idb-copy" data-val="${escapeHtml(secVal)}" title="Copy secret"><i class="fa-regular fa-copy"></i></button>` : '<span style="color:var(--text-dim);">—</span>'}</td>
           <td>${tagsStr}</td>
@@ -7651,8 +8005,10 @@
         `;
       }).join('');
 
-      const galleryHtml = rows.slice(0, 30).map(r => {
+      const galleryHtml = rows.slice(0, 36).map(r => {
         const sub = [r.username, r.email].filter(Boolean)[0] || (Array.isArray(r.customFields) && r.customFields.find(f => !f.isSecret && f.value)?.value) || '';
+        const statusCol = (schemaCols || []).find(c => ['status', 'select'].includes(c.type));
+        const stVal = statusCol ? getPropVal(r, statusCol) : '';
         const tags = (Array.isArray(r.tags) ? r.tags.slice(0, 2) : []).map(t => `<span class="notion-pill ${getNotionPillClass(t)}">${escapeHtml(t)}</span>`).join(' ');
         return `
           <button type="button" class="notion-idb-gallery-card" data-idb-card="${escapeHtml(r.id)}">
@@ -7662,10 +8018,97 @@
               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(r.title || 'Untitled')}</span>
             </div>
             ${sub ? `<div style="font-size:0.74rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(sub)}</div>` : ''}
-            ${tags ? `<div style="display:flex; flex-wrap:wrap; gap:0.25rem; margin-top:0.15rem;">${tags}</div>` : ''}
+            ${(stVal || tags) ? `<div style="display:flex; flex-wrap:wrap; gap:0.25rem; margin-top:0.15rem;">${stVal ? `<span class="notion-pill ${getNotionPillClass(stVal, statusCol)}">${escapeHtml(stVal)}</span>` : ''}${tags}</div>` : ''}
           </button>
         `;
       }).join('');
+
+      let bodyHtml = '';
+      if (viewMode === 'gallery') {
+        bodyHtml = `<div class="notion-idb-gallery">${galleryHtml || `<div style="color:var(--text-dim); font-size:0.8rem; grid-column:1/-1; text-align:center; padding:0.85rem;">No matching items</div>`}</div>`;
+      } else if (viewMode === 'list') {
+        const listRows = rows.slice(0, 60).map(r => {
+          const pillCols = (schemaCols || []).filter(c => ['status', 'select', 'multi_select', 'date', 'number'].includes(c.type)).slice(0, 3);
+          const rightPills = pillCols.map(pc => {
+            const v = getPropVal(r, pc);
+            if (!v) return '';
+            if (['status', 'select', 'multi_select'].includes(pc.type)) {
+              return String(v).split(/,\s*/).filter(Boolean).slice(0, 2).map(p => `<button type="button" class="notion-pill ${getNotionPillClass(p, pc)} notion-pill-btn btn-idb-opt" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(pc.name)}" data-ptype="${escapeHtml(pc.type)}">${escapeHtml(p)}</button>`).join('');
+            }
+            return `<span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(String(v).slice(0, 24))}</span>`;
+          }).filter(Boolean).join('');
+          return `
+            <div class="notion-idb-list-row" data-idb-row="${escapeHtml(r.id)}">
+              <div class="notion-idb-list-left">
+                <span class="notion-db-mini-icon">${getIconHtml(r)}</span>
+                <span class="notion-idb-list-title">${escapeHtml(r.title || 'Untitled')}</span>
+              </div>
+              <div class="notion-idb-list-right">${rightPills}</div>
+            </div>
+          `;
+        }).join('');
+        bodyHtml = `<div class="notion-idb-list">${listRows || `<div style="color:var(--text-dim); font-size:0.8rem; text-align:center; padding:0.85rem;">No matching items</div>`}</div>`;
+      } else if (viewMode === 'board') {
+        const groupProp = (schemaCols || []).find(c => c.type === 'status') || (schemaCols || []).find(c => c.type === 'select') || { name: 'Status', type: 'status', options: [] };
+        const laneNames = [];
+        const seenLanes = new Set();
+        const addLane = (nm) => {
+          const clean = String(nm || '').trim() || 'No Status';
+          const k = clean.toLowerCase();
+          if (!seenLanes.has(k)) { seenLanes.add(k); laneNames.push(clean); }
+        };
+        if (Array.isArray(groupProp.options)) groupProp.options.forEach(o => addLane(o.name));
+        rows.forEach(r => addLane(getPropVal(r, groupProp)));
+        if (laneNames.length === 0) addLane('All');
+
+        const extraBadges = (schemaCols || []).filter(c => c.name !== groupProp.name && ['select', 'multi_select'].includes(c.type)).slice(0, 2);
+        const lanesHtml = laneNames.map(lane => {
+          const isNoStatus = lane === 'No Status' || lane === 'All';
+          const laneRows = rows.filter(r => {
+            const rv = String(getPropVal(r, groupProp) || '').trim();
+            if (!rv && isNoStatus) return true;
+            return rv.toLowerCase() === lane.toLowerCase();
+          });
+          const cardsHtml = laneRows.slice(0, 40).map(r => {
+            const badgeStr = extraBadges.map(bc => {
+              const bv = getPropVal(r, bc);
+              if (!bv) return '';
+              return String(bv).split(/,\s*/).filter(Boolean).slice(0, 2).map(p => `<span class="notion-pill ${getNotionPillClass(p, bc)}">${escapeHtml(p)}</span>`).join('');
+            }).join('');
+            return `
+              <button type="button" class="notion-idb-board-card" data-idb-card="${escapeHtml(r.id)}">
+                <div class="notion-idb-board-card-title">
+                  <span>${getIconHtml(r)}</span>
+                  <span>${escapeHtml(r.title || 'Untitled')}</span>
+                </div>
+                ${badgeStr ? `<div style="display:flex; flex-wrap:wrap; gap:0.25rem;">${badgeStr}</div>` : ''}
+              </button>
+            `;
+          }).join('');
+          return `
+            <div class="notion-idb-board-col">
+              <div class="notion-idb-board-col-head">
+                <span class="notion-pill ${getNotionPillClass(lane, groupProp)}">${escapeHtml(lane)}</span>
+                <span class="notion-idb-board-col-count">${laneRows.length}</span>
+              </div>
+              <div class="notion-idb-board-cards">${cardsHtml}</div>
+              <button type="button" class="notion-idb-board-new btn-board-new" data-lane-prop="${escapeHtml(groupProp.name)}" data-lane-val="${escapeHtml(isNoStatus ? '' : lane)}" data-lane-type="${escapeHtml(groupProp.type || 'status')}">
+                <i class="fa-solid fa-plus"></i> New
+              </button>
+            </div>
+          `;
+        }).join('');
+        bodyHtml = `<div class="notion-idb-board">${lanesHtml}</div>`;
+      } else {
+        bodyHtml = `
+          <div style="overflow-x:auto;">
+            <table class="notion-db-table" style="margin:0;">
+              <thead><tr>${colHeaders}</tr></thead>
+              <tbody>${rowHtml || `<tr><td colspan="9" style="color:var(--text-dim); text-align:center; padding:0.85rem;">Empty database — click + New below</td></tr>`}</tbody>
+            </table>
+          </div>
+        `;
+      }
 
       box.innerHTML = `
         <div class="notion-inline-db-head">
@@ -7677,21 +8120,16 @@
           <div class="notion-idb-controls">
             <div class="notion-idb-tabs">
               <button type="button" class="notion-idb-tab ${viewMode === 'table' ? 'active' : ''}" data-idb-v="table"><i class="fa-solid fa-table"></i> Table</button>
+              <button type="button" class="notion-idb-tab ${viewMode === 'board' ? 'active' : ''}" data-idb-v="board"><i class="fa-solid fa-columns"></i> Board</button>
+              <button type="button" class="notion-idb-tab ${viewMode === 'list' ? 'active' : ''}" data-idb-v="list"><i class="fa-solid fa-list"></i> List</button>
               <button type="button" class="notion-idb-tab ${viewMode === 'gallery' ? 'active' : ''}" data-idb-v="gallery"><i class="fa-solid fa-grip"></i> Gallery</button>
             </div>
             <input type="search" class="notion-idb-filter-input" value="${escapeHtml(blk._filter || '')}" placeholder="Filter..." aria-label="Filter database rows">
+            ${blk._filter ? `<button type="button" class="notion-table-mini-btn btn-idb-clearfilter" title="Clear filter">×</button>` : ''}
             ${dbCat ? `<button type="button" class="notion-table-mini-btn btn-idb-viewall">Open DB →</button>` : ''}
           </div>
         </div>
-        ${viewMode === 'gallery'
-          ? `<div class="notion-idb-gallery">${galleryHtml || `<div style="color:var(--text-dim); font-size:0.8rem; grid-column:1/-1; text-align:center; padding:0.85rem;">No matching items</div>`}</div>`
-          : `<div style="overflow-x:auto;">
-              <table class="notion-db-table" style="margin:0;">
-                <thead><tr>${colHeaders}</tr></thead>
-                <tbody>${rowHtml || `<tr><td colspan="6" style="color:var(--text-dim); text-align:center; padding:0.85rem;">Empty database — click + New below</td></tr>`}</tbody>
-              </table>
-            </div>`
-        }
+        ${bodyHtml}
         <button type="button" class="notion-db-new-row-btn btn-idb-newrow"><i class="fa-solid fa-plus"></i> New</button>
       `;
 
@@ -7701,6 +8139,11 @@
           blk._viewMode = tBtn.dataset.idbV;
           renderNotionBlocks();
         });
+      });
+      box.querySelector('.btn-idb-clearfilter')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        blk._filter = '';
+        renderNotionBlocks();
       });
       const filterInp = box.querySelector('.notion-idb-filter-input');
       if (filterInp) {
@@ -7718,9 +8161,37 @@
       }
       box.querySelectorAll('[data-idb-row], [data-idb-card]').forEach(el => {
         el.addEventListener('click', (e) => {
-          if (e.target.closest('button, input')) return;
+          if (e.target.closest('button, input, select')) return;
           const rid = el.dataset.idbRow || el.dataset.idbCard;
           if (rid) openPreviewModal(rid, { pushHistory: true });
+        });
+      });
+      box.querySelectorAll('.btn-idb-opt').forEach(optBtn => {
+        optBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = state.vaultItems.find(v => String(v.id) === String(optBtn.dataset.itemId));
+          const propName = optBtn.dataset.prop;
+          if (!item || !propName) return;
+          const propDef = dbCat?.schemaProps?.find(s => String(s.name || '').toLowerCase() === propName.toLowerCase()) || { name: propName, type: optBtn.dataset.ptype || 'select' };
+          const curVal = getPropVal(item, propDef);
+          const existingVals = allRows.map(it => getPropVal(it, propDef)).filter(Boolean);
+          openNotionOptionPopover({
+            anchorEl: optBtn,
+            propDef,
+            currentVal: curVal,
+            isMulti: propDef.type === 'multi_select',
+            existingRowValues: existingVals,
+            onSelect: (nextVal) => {
+              updateVaultItemCustomProp(item, propName, nextVal, propDef.type, propDef.key);
+              renderNotionBlocks();
+            }
+          });
+        });
+      });
+      box.querySelectorAll('.btn-idb-rel').forEach(relBtn => {
+        relBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (relBtn.dataset.relId) openPreviewModal(relBtn.dataset.relId, { pushHistory: true });
         });
       });
       box.querySelectorAll('.btn-idb-chk').forEach(chk => {
@@ -7728,14 +8199,35 @@
         chk.addEventListener('change', () => {
           const item = state.vaultItems.find(v => String(v.id) === String(chk.dataset.itemId));
           if (!item) return;
-          if (!Array.isArray(item.customFields)) item.customFields = [];
-          const cf = item.customFields.find(f => f.label === chk.dataset.prop);
-          const nextV = chk.checked ? 'Yes' : '';
-          if (cf) cf.value = nextV;
-          else item.customFields.push({ label: chk.dataset.prop, value: nextV, type: 'checkbox', isSecret: false });
-          item.updatedAt = Date.now();
-          saveLocalData();
+          updateVaultItemCustomProp(item, chk.dataset.prop, chk.checked ? 'Yes' : '', 'checkbox');
           showToast(chk.checked ? 'Checked' : 'Unchecked', 'info');
+        });
+      });
+      box.querySelectorAll('.idb-editable-cell').forEach(cell => {
+        cell.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          if (notionState.locked) return;
+          const item = state.vaultItems.find(v => String(v.id) === String(cell.dataset.itemId));
+          const propName = cell.dataset.prop;
+          if (!item || !propName) return;
+          const scDef = dbCat?.schemaProps?.find(s => String(s.name || '').toLowerCase() === propName.toLowerCase()) || { name: propName, type: cell.dataset.ptype || 'rich_text' };
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'notion-idb-inline-input';
+          inp.value = getPropVal(item, scDef) || '';
+          cell.innerHTML = '';
+          cell.appendChild(inp);
+          inp.focus();
+          inp.select();
+          const commit = () => {
+            updateVaultItemCustomProp(item, propName, inp.value.trim(), scDef.type, scDef.key);
+            renderNotionBlocks();
+          };
+          inp.addEventListener('blur', commit);
+          inp.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') { ke.preventDefault(); inp.blur(); }
+            if (ke.key === 'Escape') renderNotionBlocks();
+          });
         });
       });
       box.querySelectorAll('.idb-editable-title').forEach(cell => {
@@ -7789,6 +8281,16 @@
           switchView(DOM.viewVault);
           renderVault();
         }
+      });
+      box.querySelectorAll('.btn-board-new').forEach(bBtn => {
+        bBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openAddModal({
+            type: blk.dbCatId || notionState.type,
+            parentId: notionState.editingId || 'workspace',
+            defaultProp: bBtn.dataset.laneVal ? { label: bBtn.dataset.laneProp, value: bBtn.dataset.laneVal, type: bBtn.dataset.laneType } : null
+          });
+        });
       });
       box.querySelector('.btn-idb-newrow')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -7861,27 +8363,69 @@
     }
 
     if (blk.type === 'media') {
-      const kindIcons = { image: 'fa-regular fa-image', video: 'fa-solid fa-film', audio: 'fa-solid fa-volume-high', file: 'fa-solid fa-paperclip' };
-      const icCls = kindIcons[blk.mediaKind] || 'fa-solid fa-paperclip';
+      const mUrl = (blk.url || '').trim();
+      const rawTitle = (blk.caption || blk.text || '').trim();
+      const isPdf = blk.mediaKind === 'pdf' || /\.pdf$/i.test(rawTitle);
+      const isNotionS3 = /prod-files-secure\.s3/i.test(mUrl);
+      const badgeMap = { pdf: 'PDF', image: 'IMG', video: 'VID', audio: 'AUD', file: 'FILE' };
+      const badgeText = badgeMap[isPdf ? 'pdf' : (blk.mediaKind || 'file')] || 'FILE';
+
+      const canRenderImgDirectly = blk.mediaKind === 'image' && mUrl && !blk._imgFailed && (
+        /^data:image\//i.test(mUrl) ||
+        /^(\/|images\/|assets\/)/i.test(mUrl) ||
+        /^https:\/\/(?:www\.google\.com|[^/]*\.gstatic\.com)\//i.test(mUrl)
+      );
+      if (canRenderImgDirectly) {
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'notion-blk-image-wrap';
+        const imgEl = document.createElement('img');
+        imgEl.src = mUrl;
+        imgEl.alt = rawTitle || 'Image attachment';
+        imgEl.addEventListener('error', () => {
+          blk._imgFailed = true;
+          renderNotionBlocks();
+        });
+        imgWrap.appendChild(imgEl);
+        content.appendChild(imgWrap);
+        return;
+      }
+
       const wrap = document.createElement('div');
-      wrap.className = 'notion-blk-bookmark-wrap';
+      wrap.className = 'notion-file-card';
+      const subLabel = isNotionS3
+        ? 'Notion Attachment (S3 URL auto-expires; edit link to replace)'
+        : (mUrl ? mUrl.replace(/^https?:\/\//i, '').slice(0, 62) : 'No link attached — click 🔗 to add URL');
       wrap.innerHTML = `
-        <i class="${icCls}" style="color:var(--accent-purple); flex-shrink:0;"></i>
-        <div style="flex:1; min-width:0;">
-          <input type="text" class="notion-prop-input" value="${escapeHtml(blk.caption || blk.text || '')}" placeholder="Attachment title or caption...">
-          <input type="url" class="notion-prop-input notion-block-focusable" value="${escapeHtml(blk.url || '')}" placeholder="https://..." style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">
+        <span class="notion-file-badge ${isPdf ? 'is-pdf' : ''}">${badgeText}</span>
+        <div class="notion-file-main">
+          <input type="text" class="notion-prop-input notion-block-focusable btn-media-title" value="${escapeHtml(rawTitle)}" placeholder="Attachment title..." style="font-weight:500;">
+          <div class="notion-file-sub">${escapeHtml(subLabel)}</div>
+          <input type="url" class="notion-prop-input hidden btn-media-url" value="${escapeHtml(mUrl)}" placeholder="Paste https:// link..." style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">
         </div>
-        ${blk.url ? `<button type="button" class="notion-prop-act-btn btn-media-copy" title="Copy URL"><i class="fa-regular fa-copy"></i></button>` : ''}
-        <button type="button" class="notion-prop-act-btn btn-open-media" title="Open Media"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+        ${!notionState.locked ? `<button type="button" class="notion-prop-act-btn btn-media-editlink" title="Edit URL"><i class="fa-solid fa-link"></i></button>` : ''}
+        ${mUrl ? `<button type="button" class="notion-prop-act-btn btn-media-copy" title="Copy URL"><i class="fa-regular fa-copy"></i></button>` : ''}
+        ${mUrl ? `<button type="button" class="notion-prop-act-btn btn-open-media" title="Open"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : ''}
       `;
-      const [capInp, urlInp] = wrap.querySelectorAll('input');
-      capInp.addEventListener('input', () => { blk.caption = capInp.value; blk.text = capInp.value; markNotionDirty(true); });
-      urlInp.addEventListener('input', () => { blk.url = urlInp.value; markNotionDirty(true); });
+      const capInp = wrap.querySelector('.btn-media-title');
+      const urlInp = wrap.querySelector('.btn-media-url');
+      if (capInp) {
+        capInp.readOnly = !!notionState.locked;
+        capInp.addEventListener('input', () => { blk.caption = capInp.value; blk.text = capInp.value; markNotionDirty(true); });
+      }
+      if (urlInp) {
+        urlInp.readOnly = !!notionState.locked;
+        urlInp.addEventListener('input', () => { blk.url = urlInp.value; blk._imgFailed = false; markNotionDirty(true); });
+      }
+      wrap.querySelector('.btn-media-editlink')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        urlInp?.classList.toggle('hidden');
+        if (urlInp && !urlInp.classList.contains('hidden')) urlInp.focus();
+      });
       wrap.querySelector('.btn-media-copy')?.addEventListener('click', (e) => {
         e.stopPropagation();
         if (blk.url) copyToClipboard(blk.url, 'Media link copied!');
       });
-      wrap.querySelector('.btn-open-media').addEventListener('click', (e) => {
+      wrap.querySelector('.btn-open-media')?.addEventListener('click', (e) => {
         e.stopPropagation();
         const u = (blk.url || '').trim();
         if (u) window.open(/^https?:\/\//i.test(u) ? u : `https://${u}`, '_blank');
@@ -8167,9 +8711,65 @@
       container.appendChild(row);
     });
 
-    // Show clickable Notion Backlinks below blocks if any existing page mentions/links here
+    // Show direct Sub-pages / Nested Databases not already embedded as explicit blocks
     if (!notionState.isNew && notionState.editingId) {
       const curItem = state.vaultItems.find(v => String(v.id) === String(notionState.editingId));
+      const embeddedPageIds = new Set();
+      const embeddedDbIds = new Set();
+      const collectEmbedded = (arr) => (arr || []).forEach(b => {
+        if (!b) return;
+        if (b.type === 'child_page' && b.targetId) embeddedPageIds.add(String(b.targetId));
+        if (b.type === 'child_db' && b.dbCatId) embeddedDbIds.add(String(b.dbCatId));
+        if (Array.isArray(b.children)) collectEmbedded(b.children);
+        if (Array.isArray(b.columns)) b.columns.forEach(collectEmbedded);
+      });
+      collectEmbedded(notionState.blocks);
+
+      const hiddenKids = curItem ? (state.vaultItems || []).filter(v =>
+        v && !v.deleted && !v.archived && String(v.parentId) === String(curItem.id) &&
+        !embeddedPageIds.has(String(v.id)) && (!v.isDbRow || v.isNotionDb || String(v.id).startsWith('notion_'))
+      ).filter(v => !v.isDbRow) : [];
+
+      const childDbs = curItem ? (state.customCategories || []).filter(c => {
+        if (!c || embeddedDbIds.has(String(c.id))) return false;
+        const dbPageRows = (state.vaultItems || []).filter(v => v && !v.deleted && String(v.type) === String(c.id) && String(v.parentId) === String(curItem.id));
+        return dbPageRows.length > 0;
+      }) : [];
+
+      if (hiddenKids.length > 0 || childDbs.length > 0) {
+        const tray = document.createElement('div');
+        tray.className = 'notion-subpages-tray';
+        tray.innerHTML = `<div class="notion-subpages-tray-label">Pages & Databases inside</div>`;
+        hiddenKids.slice(0, 30).forEach(kid => {
+          const kBtn = document.createElement('button');
+          kBtn.type = 'button';
+          kBtn.className = 'notion-child-page-link';
+          kBtn.innerHTML = `<span>${getIconHtml(kid)}</span><span class="notion-child-page-title">${escapeHtml(kid.title || 'Untitled')}</span><i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem; color:var(--text-dim); margin-left:auto;"></i>`;
+          kBtn.addEventListener('click', (e) => { e.stopPropagation(); openPreviewModal(kid.id, { pushHistory: true }); });
+          tray.appendChild(kBtn);
+        });
+        childDbs.forEach(c => {
+          const cnt = (state.vaultItems || []).filter(v => !v.deleted && String(v.type) === String(c.id)).length;
+          const dBtn = document.createElement('button');
+          dBtn.type = 'button';
+          dBtn.className = 'notion-child-page-link';
+          dBtn.innerHTML = `<i class="${formatIconClass(c.icon || 'fa-solid fa-table')}" style="color:${escapeHtml(c.color || '#8b5cf6')};"></i><span class="notion-child-page-title">${escapeHtml(c.name || 'Database')}</span><span class="badge-pill" style="font-size:0.65rem; padding:0.1rem 0.4rem;">${cnt}</span><i class="fa-solid fa-arrow-right" style="font-size:0.7rem; color:var(--text-dim); margin-left:auto;"></i>`;
+          dBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.selectedTag = null;
+            state.searchQuery = '';
+            if (DOM.searchInput) DOM.searchInput.value = '';
+            state.currentCategory = c.id;
+            state.currentViewMode = 'table';
+            switchView(DOM.viewVault);
+            renderVault();
+          });
+          tray.appendChild(dBtn);
+        });
+        container.appendChild(tray);
+      }
+
+      // Show clickable Notion Backlinks below blocks if any existing page mentions/links here
       const backlinks = curItem ? getItemBacklinks(curItem) : [];
       if (backlinks.length > 0) {
         const bkWrap = document.createElement('div');
@@ -8463,6 +9063,18 @@
     notionState.showCategoryProp = false;
     notionState.tags = [];
     notionState.properties = [];
+    if (opts.defaultProp && opts.defaultProp.label) {
+      notionState.properties.push({
+        id: 'prop_def_' + Date.now(),
+        key: 'custom',
+        label: opts.defaultProp.label,
+        value: opts.defaultProp.value || '',
+        propType: opts.defaultProp.type || 'status',
+        fromSchema: true,
+        isSecret: false,
+        revealed: false
+      });
+    }
     notionState.blocks = [createNotionBlock('paragraph')];
 
     if (DOM.itemId) DOM.itemId.value = '';
@@ -8481,6 +9093,7 @@
     closeMentionAutocomplete();
 
     switchView(DOM.viewItemEdit);
+    if (typeof closeMobileMenu === 'function') closeMobileMenu();
     const scroller = document.querySelector('.content-scroll');
     if (scroller) scroller.scrollTop = 0;
     setTimeout(() => DOM.itemTitleInput?.focus({ preventScroll: true }), 40);
@@ -8539,15 +9152,46 @@
         });
       }
     });
+    const dbCatForProps = (state.customCategories || []).find(c => String(c.id) === String(item.type));
+    const schemaByLower = new Map();
+    if (dbCatForProps && Array.isArray(dbCatForProps.schemaProps)) {
+      dbCatForProps.schemaProps.forEach(sp => schemaByLower.set(String(sp.name || '').trim().toLowerCase(), sp));
+    }
+
     if (Array.isArray(item.customFields)) {
       item.customFields.forEach((cf, i) => {
+        const sc = schemaByLower.get(String(cf.label || '').trim().toLowerCase());
         notionState.properties.push({
           id: 'prop_cf_' + i + '_' + Math.random().toString(36).slice(2, 5),
           key: 'custom',
           label: cf.label || 'Custom Field',
           value: cf.value || '',
-          propType: cf.type || '',
+          propType: cf.type || (sc ? sc.type : ''),
+          propOptions: sc?.options || null,
+          readOnly: !!(sc && sc.readOnly),
           isSecret: !!cf.isSecret,
+          revealed: false
+        });
+      });
+    }
+
+    if (dbCatForProps && Array.isArray(dbCatForProps.schemaProps)) {
+      const existingLabels = new Set(notionState.properties.map(p => String(p.label || '').trim().toLowerCase()));
+      const existingKeys = new Set(notionState.properties.map(p => p.key).filter(k => k && k !== 'custom'));
+      dbCatForProps.schemaProps.forEach((sp, i) => {
+        const lbl = String(sp.name || '').trim().toLowerCase();
+        if (!lbl || existingLabels.has(lbl)) return;
+        if (sp.key && existingKeys.has(sp.key)) return;
+        notionState.properties.push({
+          id: 'prop_sc_' + i + '_' + Math.random().toString(36).slice(2, 5),
+          key: sp.key || 'custom',
+          label: sp.name,
+          value: '',
+          propType: sp.type || 'rich_text',
+          propOptions: sp.options || null,
+          fromSchema: true,
+          readOnly: !!sp.readOnly,
+          isSecret: !!sp.isSecret,
           revealed: false
         });
       });
@@ -8576,6 +9220,7 @@
     if (!state.totpTimer) startTOTPTimer();
 
     switchView(DOM.viewItemEdit);
+    if (typeof closeMobileMenu === 'function') closeMobileMenu();
     const scroller = document.querySelector('.content-scroll');
     if (scroller) scroller.scrollTop = 0;
     setTimeout(() => autoResizeNotionTextarea(DOM.itemTitleInput), 20);
