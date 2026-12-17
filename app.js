@@ -649,8 +649,10 @@
         <div class="toast-title">${escapeHtml(message)}</div>
         ${subtitle ? `<div class="toast-subtitle">${escapeHtml(subtitle)}</div>` : ''}
       </div>
-      <button class="toast-close" onclick="this.closest('.toast').remove()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" class="toast-close" title="Close"><i class="fa-solid fa-xmark"></i></button>
     `;
+    const closeBtn = toast.querySelector('.toast-close');
+    if (closeBtn) closeBtn.addEventListener('click', () => toast.remove());
     DOM.toastContainer.appendChild(toast);
 
     setTimeout(() => {
@@ -2377,9 +2379,17 @@
       if (!value) return '';
       const rowId = 'prev_val_' + Math.random().toString(36).substr(2, 6);
       const isMonospace = isSecret || label.toLowerCase().includes('pin');
-      const displayHtml = isSecret
-        ? '••••••••••••'
-        : (allowRichMentions ? formatRichTextWithMentions(value, isShared) : escapeHtml(value));
+      let displayHtml;
+      if (isSecret) {
+        displayHtml = '••••••••••••';
+      } else if (label === 'Website URL') {
+        const extHref = normalizeExternalUrl(value);
+        displayHtml = extHref
+          ? `<a href="${escapeHtml(extHref)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple); text-decoration:underline; word-break:break-all;">${escapeHtml(value)}</a>`
+          : escapeHtml(value);
+      } else {
+        displayHtml = allowRichMentions ? formatRichTextWithMentions(value, isShared) : escapeHtml(value);
+      }
       return `
         <div class="preview-row">
           <span style="font-size:0.65rem; color:var(--text-muted); opacity:0.6; text-transform:uppercase; font-weight:600; letter-spacing:0.05em; display:block; margin-bottom:0.15rem;">${escapeHtml(label)}</span>
@@ -3290,7 +3300,7 @@
           if (state.selectedItemIds.has(i.id)) {
             i.deleted = false;
             delete i.deletedAt;
-            i.updatedAt = new Date().toISOString();
+            i.updatedAt = Date.now();
             count++;
           }
         });
@@ -3331,7 +3341,7 @@
         const targetPinState = !allPinned;
         selectedItems.forEach(i => {
           i.favorite = targetPinState;
-          i.updatedAt = new Date().toISOString();
+          i.updatedAt = Date.now();
         });
         showToast(targetPinState ? `Pinned ${selectedItems.length} item(s) to top` : `Unpinned ${selectedItems.length} item(s)`, 'success');
         state.selectedItemIds.clear();
@@ -3348,7 +3358,7 @@
         const targetArchiveState = !allArchived;
         selectedItems.forEach(i => {
           i.archived = targetArchiveState;
-          i.updatedAt = new Date().toISOString();
+          i.updatedAt = Date.now();
         });
         showToast(targetArchiveState ? `Archived ${selectedItems.length} item(s)` : `Unarchived ${selectedItems.length} item(s)`, 'success');
         state.selectedItemIds.clear();
@@ -3369,7 +3379,7 @@
           state.vaultItems.forEach(i => {
             if (state.selectedItemIds.has(i.id)) {
               i.deleted = true;
-              i.deletedAt = new Date().toISOString();
+              i.deletedAt = Date.now();
               i.updatedAt = Date.now();
             }
           });
@@ -3401,7 +3411,7 @@
 
         moveFlyout.innerHTML = categories.map(cat => `
           <button type="button" class="bulk-move-item" data-cat="${escapeHtml(cat.id)}">
-            ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${cat.color || 'var(--text-muted)'};`)}
+            ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || 'var(--text-muted)')};`)}
             <span>${escapeHtml(cat.name)}</span>
           </button>
         `).join('');
@@ -3413,7 +3423,7 @@
             state.vaultItems.forEach(i => {
               if (state.selectedItemIds.has(i.id)) {
                 i.type = targetCat;
-                i.updatedAt = new Date().toISOString();
+                i.updatedAt = Date.now();
               }
             });
             moveFlyout.classList.add('hidden');
@@ -3803,8 +3813,8 @@
                 <i class="fa-regular fa-copy"></i>
               </button>
             ` : ''}
-            ${(isLoginOrCustom || item.url) && item.url ? `
-              <a href="${escapeHtml(item.url)}" target="_blank" class="btn-icon" title="Open Link" onclick="event.stopPropagation();">
+            ${(isLoginOrCustom || item.url) && item.url && normalizeExternalUrl(item.url) ? `
+              <a href="${escapeHtml(normalizeExternalUrl(item.url))}" target="_blank" rel="noopener noreferrer" class="btn-icon btn-card-ext-link" title="Open Link">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i>
               </a>
             ` : ''}
@@ -3870,6 +3880,11 @@
         renderVault();
       });
     });
+
+    const btnCardExtLink = card.querySelector('.btn-card-ext-link');
+    if (btnCardExtLink) {
+      btnCardExtLink.addEventListener('click', (e) => e.stopPropagation());
+    }
 
     const btnCardAddLabel = card.querySelector('.btn-card-add-label');
     if (btnCardAddLabel) {
@@ -4096,7 +4111,12 @@
       btnLaunch.addEventListener('click', (e) => {
         e.stopPropagation();
         if (menuDropdown) menuDropdown.classList.add('hidden');
-        window.open(btnLaunch.dataset.val, '_blank');
+        const safeHref = normalizeExternalUrl(btnLaunch.dataset.val);
+        if (safeHref) {
+          window.open(safeHref, '_blank', 'noopener,noreferrer');
+        } else {
+          showToast('Invalid website URL', 'warning');
+        }
       });
     }
 
@@ -4977,7 +4997,7 @@
         if (foundCustom) targetName = foundCustom.name;
 
         item.type = targetCatId;
-        item.updatedAt = new Date().toISOString();
+        item.updatedAt = Date.now();
 
         if (menuDropdown) menuDropdown.classList.add('hidden');
         if (parentCard) parentCard.classList.remove('dropdown-open');
@@ -5000,8 +5020,14 @@
 
     state.customCategories = state.customCategories.filter(c => c.id !== catId);
     state.vaultItems.forEach(item => {
-      if (item.type === catId) item.type = 'login';
+      if (item.type === catId) {
+        item.type = 'login';
+        item.updatedAt = Date.now();
+      }
     });
+    if (state.customOrders && state.customOrders[catId]) {
+      delete state.customOrders[catId];
+    }
 
     if (state.currentCategory === catId) state.currentCategory = 'all';
 
@@ -6947,7 +6973,7 @@
   }
 
   function openEditModal(id, opts = {}) {
-    const item = state.vaultItems.find(i => i.id === id);
+    const item = state.vaultItems.find(i => String(i.id) === String(id));
     if (!item || !DOM.viewItemEdit) return;
     if (!opts.skipHistoryPush) {
       pushNavSnapshot();
@@ -7075,8 +7101,9 @@
       });
     }
 
+    const existingEditItem = id ? state.vaultItems.find(i => String(i.id) === String(id)) : null;
     const itemData = {
-      id: id || 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+      id: existingEditItem ? existingEditItem.id : (id || ('item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6))),
       type: type,
       title: title,
       username: DOM.itemUsername ? DOM.itemUsername.value.trim() : '',
@@ -7096,23 +7123,23 @@
       pin: DOM.itemPin ? DOM.itemPin.value.trim() : '',
       notes: DOM.itemNotes ? DOM.itemNotes.value.trim() : '',
       tags: cleanTags,
-      icon: DOM.itemIcon ? DOM.itemIcon.value.trim() : (id ? (state.vaultItems.find(i => i.id === id)?.icon || '') : ''),
+      icon: DOM.itemIcon ? DOM.itemIcon.value.trim() : (existingEditItem?.icon || ''),
       customFields: customFields,
       blocks: normalizeBlocksForSave(state.editingBlocks),
       linkedIds: Array.isArray(state.editingLinkedIds) ? Array.from(new Set(state.editingLinkedIds)) : [],
-      favorite: id ? (state.vaultItems.find(i => i.id === id)?.favorite || false) : false,
-      archived: id ? (state.vaultItems.find(i => i.id === id)?.archived || false) : false,
-      deleted: id ? (state.vaultItems.find(i => i.id === id)?.deleted || false) : false,
-      orderIndex: id ? (state.vaultItems.find(i => i.id === id)?.orderIndex || 0) : -Date.now(),
+      favorite: existingEditItem?.favorite || false,
+      archived: existingEditItem?.archived || false,
+      deleted: existingEditItem?.deleted || false,
+      orderIndex: existingEditItem ? (existingEditItem.orderIndex || 0) : -Date.now(),
       updatedAt: Date.now(),
-      createdAt: id ? (state.vaultItems.find(i => i.id === id)?.createdAt || Date.now()) : Date.now(),
-      passwordUpdatedAt: id ? (state.vaultItems.find(i => i.id === id)?.passwordUpdatedAt || Date.now()) : Date.now(),
-      passwordHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.passwordHistory || [])] : [],
-      editHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.editHistory || [])] : [{ date: Date.now(), action: 'Created', fields: [] }]
+      createdAt: existingEditItem?.createdAt || Date.now(),
+      passwordUpdatedAt: existingEditItem?.passwordUpdatedAt || Date.now(),
+      passwordHistory: existingEditItem ? [...(existingEditItem.passwordHistory || [])] : [],
+      editHistory: existingEditItem ? [...(existingEditItem.editHistory || [])] : [{ date: Date.now(), action: 'Created', fields: [] }]
     };
 
     if (id) {
-      const idx = state.vaultItems.findIndex(i => i.id === id);
+      const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
       if (idx !== -1) {
         const oldItem = state.vaultItems[idx];
         const changedFields = detectChangedFields(oldItem, itemData);
@@ -7264,7 +7291,7 @@
 
   
   async function moveToTrash(id) {
-    const idx = state.vaultItems.findIndex(i => i.id === id);
+    const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
     if (idx === -1) return;
     state.vaultItems[idx].deleted = true;
     state.vaultItems[idx].deletedAt = Date.now(); // timestamp for 30-day auto-delete
@@ -7275,7 +7302,7 @@
   }
 
   async function restoreFromTrash(id) {
-    const idx = state.vaultItems.findIndex(i => i.id === id);
+    const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
     if (idx === -1) return;
     state.vaultItems[idx].deleted = false;
     state.vaultItems[idx].updatedAt = Date.now();
@@ -7317,7 +7344,7 @@
   }
 
   async function toggleArchive(id) {
-    const idx = state.vaultItems.findIndex(i => i.id === id);
+    const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
     if (idx === -1) return;
     state.vaultItems[idx].archived = !state.vaultItems[idx].archived;
     state.vaultItems[idx].updatedAt = Date.now();
@@ -7328,7 +7355,7 @@
 
   async function deleteItem(id) {
     if (confirm('Are you sure you want to delete this vault item?')) {
-      state.vaultItems = state.vaultItems.filter(i => i.id !== id);
+      state.vaultItems = state.vaultItems.filter(i => String(i.id) !== String(id));
       await renderVault();
       if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
 
@@ -7847,7 +7874,7 @@
 
   // --- SECURE SHARING ---
   async function generateShareLink(id) {
-    const item = state.vaultItems.find(i => i.id === id);
+    const item = state.vaultItems.find(i => String(i.id) === String(id));
     if (!item) return;
 
     const rawKey = window.crypto.getRandomValues(new Uint8Array(32));
@@ -7989,14 +8016,20 @@
           }
 
           // Merge items (preventing duplicate IDs)
-          const existingIds = new Set((state.vaultItems || []).map(i => i.id));
+          const existingIds = new Set((state.vaultItems || []).map(i => String(i.id)));
           const newItemsToAdd = [];
+          const nowTs = Date.now();
 
-          for (const item of decItems) {
-            if (item && item.title) {
-              if (existingIds.has(item.id)) {
-                item.id = 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+          for (const rawItem of decItems) {
+            if (rawItem && rawItem.title) {
+              const item = normalizeSyncItem(rawItem);
+              if (item.id === undefined || item.id === null || existingIds.has(String(item.id))) {
+                item.id = 'item_' + nowTs + '_' + Math.random().toString(36).substr(2, 6);
               }
+              existingIds.add(String(item.id));
+              if (!item.createdAt) item.createdAt = nowTs;
+              if (!item.updatedAt) item.updatedAt = nowTs;
+              if (item.password && !item.passwordUpdatedAt) item.passwordUpdatedAt = nowTs;
               newItemsToAdd.push(item);
             }
           }
@@ -8026,21 +8059,26 @@
           await syncVaultToGitHub(true);
           showToast(`🎉 Successfully imported ${newItemsToAdd.length} items from database!`, 'success');
         } else if (file.name.endsWith('.csv')) {
-          const lines = content.split('\n').filter(l => l.trim());
+          const rows = parseCsvRows(content);
           let count = 0;
-          for (let i = 1; i < lines.length; i++) {
-            const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
-            if (cols[0]) {
-              state.vaultItems.push({
-                id: 'imp_' + Date.now() + '_' + i,
-                type: cols[1] || 'login',
-                title: cols[0],
-                username: cols[2] || '',
-                password: cols[3] || '',
-                url: cols[4] || '',
-                notes: cols[5] || '',
-                updatedAt: Date.now()
-              });
+          const nowTs = Date.now();
+          for (let i = 1; i < rows.length; i++) {
+            const cols = rows[i];
+            const title = (cols[0] || '').trim();
+            if (title) {
+              const pwd = cols[3] || '';
+              state.vaultItems.push(normalizeSyncItem({
+                id: 'imp_' + nowTs + '_' + i,
+                type: (cols[1] || '').trim() || 'login',
+                title,
+                username: (cols[2] || '').trim(),
+                password: pwd,
+                url: (cols[4] || '').trim(),
+                notes: (cols[5] || '').trim(),
+                createdAt: nowTs,
+                updatedAt: nowTs,
+                passwordUpdatedAt: pwd ? nowTs : undefined
+              }));
               count++;
             }
           }
@@ -10295,7 +10333,64 @@
 
   function csvEscape(str) {
     if (str === null || str === undefined) return '';
-    return String(str).replace(/"/g, '""').replace(/\n/g, ' ');
+    return String(str).replace(/\r?\n/g, ' ').replace(/"/g, '""');
+  }
+
+  function parseCsvRows(text) {
+    if (!text) return [];
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    const str = String(text);
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (inQuotes) {
+        if (ch === '"' && str[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && str[i + 1] === '\n') i++;
+        row.push(field);
+        if (row.some(cell => cell.trim() !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    row.push(field);
+    if (row.some(cell => cell.trim() !== '')) rows.push(row);
+    return rows;
+  }
+
+  function normalizeExternalUrl(raw) {
+    if (raw === null || raw === undefined) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    if (/^\s*(javascript|data|vbscript|file):/i.test(trimmed)) return null;
+    let candidate = trimmed;
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+      if (/\s/.test(candidate) || !candidate.includes('.')) return null;
+      candidate = 'https://' + candidate;
+    }
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      return parsed.href;
+    } catch (_) {
+      return null;
+    }
   }
 
   function formatDate(timestamp) {
@@ -10469,14 +10564,34 @@
       const shareKey = window.location.hash.substring(1);
       
       try {
-        if (!shareKey) throw new Error('No decryption key found in URL hash');
-        
-        const jsonStr = decodeURIComponent(atob(sharedData));
-        const encryptedObj = JSON.parse(jsonStr);
-        const decryptedPayload = await CryptoEngine.decryptItem(encryptedObj, shareKey);
-        const item = JSON.parse(decryptedPayload);
-        
-        if (Date.now() > item.expiresAt) {
+        if (!shareKey || !/^[0-9a-fA-F]{64}$/.test(shareKey)) {
+          throw new Error('Invalid or missing decryption key');
+        }
+
+        let encryptedObj = null;
+        if (sharedData.includes('.')) {
+          const [iv, ciphertext] = sharedData.split('.');
+          if (!iv || !ciphertext) throw new Error('Malformed encrypted payload');
+          encryptedObj = { iv, ciphertext };
+        } else {
+          const jsonStr = decodeURIComponent(atob(sharedData));
+          encryptedObj = JSON.parse(jsonStr);
+        }
+
+        const keyBytes = new Uint8Array(32);
+        for (let i = 0; i < 32; i++) {
+          keyBytes[i] = parseInt(shareKey.slice(i * 2, i * 2 + 2), 16);
+        }
+        const cryptoKey = await window.crypto.subtle.importKey(
+          'raw',
+          keyBytes,
+          { name: 'AES-GCM' },
+          false,
+          ['decrypt']
+        );
+
+        const item = await CryptoEngine.decryptData(encryptedObj, cryptoKey);
+        if (!item || !Number.isFinite(item.expiresAt) || Date.now() > item.expiresAt) {
           throw new Error('Link Expired');
         }
         
