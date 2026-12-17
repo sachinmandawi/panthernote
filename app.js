@@ -1679,6 +1679,54 @@
   }
 
 
+  let _brandSvgUid = 0;
+
+  const BRAND_SVG_TEMPLATES = {
+    'brand-svg-gmail': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M2.5 8.5V17.5C2.5 18.33 3.17 19 4 19H6.5V11.5L2.5 8.5Z"/><path fill="#34A853" d="M17.5 11.5V19H20C20.83 19 21.5 18.33 21.5 17.5V8.5L17.5 11.5Z"/><path fill="#EA4335" d="M6.5 11.5L12 15.6L17.5 11.5V6.6L12 10.7L6.5 6.6V11.5Z"/><path fill="#C5221F" d="M2.5 8.5V6.8C2.5 5.42 4.08 4.62 5.2 5.46L6.5 6.45V11.5L2.5 8.5Z"/><path fill="#FBBC04" d="M21.5 8.5V6.8C21.5 5.42 19.92 4.62 18.8 5.46L17.5 6.45V11.5L21.5 8.5Z"/></svg>`,
+    'brand-svg-google': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.23c1.89-1.74 2.99-4.3 2.99-7.36Z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.61-2.42l-3.23-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.8-1.76-5.58-4.12H3.08v2.59A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.42 13.91a6.01 6.01 0 0 1 0-3.82V7.5H3.08a10 10 0 0 0 0 9l3.34-2.59Z"/><path fill="#EA4335" d="M12 5.97c1.47 0 2.79.51 3.82 1.5l2.87-2.87C16.95 2.99 14.7 2 12 2a10 10 0 0 0-8.92 5.5l3.34 2.59C7.2 7.73 9.4 5.97 12 5.97Z"/></svg>`,
+    'brand-svg-gauth': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="2.2" width="4" height="19.6" rx="2" fill="#9AA0A6"/><rect x="10" y="2.2" width="4" height="9.8" rx="2" fill="#4285F4"/><rect x="10" y="2.2" width="4" height="19.6" rx="2" fill="#EA4335" transform="rotate(60 12 12)"/><rect x="10" y="2.2" width="4" height="9.8" rx="2" fill="#FBBC04" transform="rotate(60 12 12)"/><rect x="10" y="2.2" width="4" height="19.6" rx="2" fill="#34A853" transform="rotate(-60 12 12)"/><rect x="10" y="2.2" width="4" height="9.8" rx="2" fill="#4285F4" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="2.6" fill="#181B24"/></svg>`,
+    'brand-svg-microsoft': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="8.7" height="8.7" rx="1" fill="#F25022"/><rect x="12.8" y="2.5" width="8.7" height="8.7" rx="1" fill="#7FBA00"/><rect x="2.5" y="12.8" width="8.7" height="8.7" rx="1" fill="#00A4EF"/><rect x="12.8" y="12.8" width="8.7" height="8.7" rx="1" fill="#FFB900"/></svg>`,
+    'brand-svg-telegram': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#24A1DE"/><path fill="#FFFFFF" d="M16.95 7.75L5.95 12c-.75.3-.74.72-.14.91l2.82.88 6.53-4.12c.31-.19.59-.09.36.12l-5.29 4.78-.21 3.04c.3 0 .44-.14.61-.3l1.46-1.42 3.03 2.24c.56.31.96.15 1.1-.52l1.99-9.37c.2-.82-.31-1.19-.86-.95Z"/></svg>`,
+    'brand-svg-instagram': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnIg{{UID}}" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FD5949"/><stop offset="45%" stop-color="#D6249F"/><stop offset="100%" stop-color="#285AEB"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnIg{{UID}})"/><rect x="5.5" y="5.5" width="13" height="13" rx="3.8" fill="none" stroke="#FFFFFF" stroke-width="1.75"/><circle cx="12" cy="12" r="3.1" fill="none" stroke="#FFFFFF" stroke-width="1.75"/><circle cx="16.1" cy="7.9" r="1.05" fill="#FFFFFF"/></svg>`,
+    'brand-svg-snapchat': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#FFFC00"/><path fill="#FFFFFF" stroke="#111111" stroke-width="1.15" stroke-linejoin="round" d="M12 5.4c-2.3 0-3.8 1.55-3.8 3.7 0 .58.08 1.12.11 1.33-.35.1-.78-.04-1.08.18-.28.2-.22.64.15.83.48.24.98.33 1.02.72-.27.84-1.05 1.72-2.25 2.15-.29.1-.35.46-.09.64.64.42 1.46.5 1.92.78.18.18.21.62.48.72.37.13.94-.22 1.62-.22.68 0 1.06.56 1.92.56s1.24-.56 1.92-.56c.68 0 1.25.35 1.62.22.27-.1.3-.54.48-.72.46-.28 1.28-.36 1.92-.78.26-.18.2-.54-.09-.64-1.2-.43-1.98-1.31-2.25-2.15.04-.39.54-.48 1.02-.72.37-.19.43-.63.15-.83-.3-.22-.73-.08-1.08-.18.03-.21.11-.75.11-1.33 0-2.15-1.5-3.7-3.8-3.7Z"/></svg>`,
+    'brand-svg-paypal': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#FFFFFF"/><path fill="#003087" d="M8.8 6h4.9c2.2 0 3.6 1.1 3.3 3.2-.35 2.5-2.05 3.85-4.4 3.85H10.9l-.7 4.45H7.2L8.8 6Z"/><path fill="#009CDE" d="M10.4 8.6h4.2c1.85 0 3.1.95 2.8 2.8-.35 2.2-1.85 3.4-3.95 3.4h-1.6l-.65 3.95H8.55l1.85-10.15Z"/></svg>`,
+    'brand-svg-wise': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#9FE870"/><path fill="#163300" d="M7.2 17.6L10.3 7.6H6.6L8.2 5.2H17.6L16.75 7.6H12.9L11.55 11.7H15.55L14.75 14H10.8L9.65 17.6H7.2Z"/></svg>`,
+    'brand-svg-metamask': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon fill="#E2761B" points="3.2,3.2 10.4,7.2 9.1,10.8 4.4,10.6"/><polygon fill="#E2761B" points="20.8,3.2 13.6,7.2 14.9,10.8 19.6,10.6"/><polygon fill="#F6851B" points="9.1,7.0 14.9,7.0 16.5,11.6 12,15.6 7.5,11.6"/><polygon fill="#E4761B" points="4.4,10.6 7.5,11.6 8.8,15.5 3.6,15.2"/><polygon fill="#E4761B" points="19.6,10.6 16.5,11.6 15.2,15.5 20.4,15.2"/><polygon fill="#CD6116" points="3.6,15.2 8.8,15.5 10.2,18.8 5.4,19.4"/><polygon fill="#CD6116" points="20.4,15.2 15.2,15.5 13.8,18.8 18.6,19.4"/><polygon fill="#F5E1CE" points="8.8,15.5 12,14.8 15.2,15.5 13.8,19.6 10.2,19.6"/><polygon fill="#233447" points="10.6,17.8 13.4,17.8 12,19.8"/><polygon fill="#161616" points="8.3,12.1 10.1,12.6 8.8,13.5"/><polygon fill="#161616" points="15.7,12.1 13.9,12.6 15.2,13.5"/></svg>`,
+    'brand-svg-proton': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnPr{{UID}}" x1="2" y1="4" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#6D4AFF"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnPr{{UID}})"/><path fill="#DDD6FE" d="M5.5 8.2v8.1c0 .7.6 1.2 1.2 1.2h10.6c.7 0 1.2-.5 1.2-1.2V8.2l-6.5 4.85L5.5 8.2Z"/><path fill="#FFFFFF" d="M5.5 8.2l6.5 4.85L18.5 8.2c0-.65-.55-1.2-1.2-1.2H6.7c-.65 0-1.2.55-1.2 1.2Z"/></svg>`,
+    'brand-svg-simplelogin': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnSl{{UID}}" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#EC4899"/><stop offset="100%" stop-color="#8B5CF6"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnSl{{UID}})"/><path fill="#FFFFFF" d="M12 5.2l5.8 2.1v4.2c0 3.6-2.5 6.4-5.8 7.5-3.3-1.1-5.8-3.9-5.8-7.5V7.3L12 5.2Z"/><path fill="url(#pnSl{{UID}})" d="M8.5 9.8l3.5 2.4 3.5-2.4v3.8c0 .4-.3.7-.7.7H9.2c-.4 0-.7-.3-.7-.7V9.8Z"/></svg>`,
+    'brand-svg-dashlane': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0E353D" stroke="#00D09C" stroke-width="1.3" d="M12 2.4L4.2 5.3v5.6c0 4.9 3.3 9.3 7.8 10.7 4.5-1.4 7.8-5.8 7.8-10.7V5.3L12 2.4Z"/><path fill="#00D09C" d="M9.1 7.8h3.4c2.5 0 4.1 1.65 4.1 4.2s-1.6 4.2-4.1 4.2H9.1V7.8Zm2.2 2v4.4h1.15c1.25 0 1.95-.82 1.95-2.2s-.7-2.2-1.95-2.2H11.3Z"/></svg>`,
+    'brand-svg-adobe': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4.5" fill="#EB1000"/><polygon fill="#FFFFFF" points="14.2,5.8 18.8,5.8 18.8,18.2"/><polygon fill="#FFFFFF" points="9.8,5.8 5.2,5.8 5.2,18.2"/><polygon fill="#FFFFFF" points="12,10.5 14.9,18.2 12.8,18.2 12,15.9 10.1,15.9"/></svg>`,
+    'brand-svg-epic': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1E2028" stroke="#E5E7EB" stroke-width="1.5" stroke-linejoin="round" d="M4.8 3.2h14.4v11.8c0 2.55-7.2 5.7-7.2 5.7s-7.2-3.15-7.2-5.7V3.2Z"/><rect x="8" y="6" width="8" height="1.6" fill="#FFFFFF"/><path fill="#FFFFFF" d="M8.5 9.2h7v1.7h-4.7v1.3h4v1.6h-4v1.4h4.8v1.7h-7.1V9.2Z"/></svg>`,
+    'brand-svg-steam': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnSt{{UID}}" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#171A21"/><stop offset="100%" stop-color="#1B4D7E"/></linearGradient></defs><circle cx="12" cy="12" r="10.2" fill="url(#pnSt{{UID}})" stroke="#66C0F4" stroke-width="1.1"/><circle cx="14.8" cy="9.2" r="3.2" fill="#FFFFFF"/><circle cx="14.8" cy="9.2" r="1.75" fill="#171A21"/><circle cx="8.6" cy="15" r="2.35" fill="#FFFFFF"/><circle cx="8.6" cy="15" r="1.2" fill="#171A21"/><path fill="#FFFFFF" d="M12 7.6l-3.9 5.5 2.5 1.8 4.4-3.7-3-3.6ZM2.1 11.4l5.4 2.3-1 2.2-4.8-2.1Z"/></svg>`,
+    'brand-svg-sbi': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#00B5EF"/><circle cx="12" cy="10.4" r="2.5" fill="#141824"/><rect x="10.9" y="12.2" width="2.2" height="9.8" fill="#141824"/></svg>`,
+    'brand-svg-phonepe': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#5F259F"/><text x="12" y="16.5" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="800" font-size="13">पे</text></svg>`,
+    'brand-svg-indie': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnIn{{UID}}" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#9B1C31"/><stop offset="100%" stop-color="#E11D48"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnIn{{UID}})"/><rect x="10.4" y="10.2" width="3.2" height="7.8" rx="1.4" fill="#FFFFFF"/><circle cx="12" cy="6.8" r="1.9" fill="#FDA4AF"/></svg>`,
+    'brand-svg-jio': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#0F3CC9"/><text x="12" y="15.1" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-weight="900" font-size="8.8" letter-spacing="-0.3">Jio</text></svg>`,
+    'brand-svg-picsart': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnPa{{UID}}" x1="3" y1="21" x2="21" y2="3" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF2970"/><stop offset="100%" stop-color="#8C1EFF"/></linearGradient></defs><circle cx="12" cy="10.2" r="6.8" fill="url(#pnPa{{UID}})"/><circle cx="12" cy="10.2" r="3.1" fill="#181B24"/><rect x="5.2" y="10.2" width="3.7" height="10.2" rx="1.8" fill="url(#pnPa{{UID}})"/></svg>`,
+    'brand-svg-terabox': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnTb{{UID}}" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#00B8FF"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnTb{{UID}})"/><path fill="#FFFFFF" d="M7.5 16.8h9.2c1.8 0 3.1-1.2 3.1-2.85 0-1.5-1.15-2.7-2.65-2.85-.45-2.3-2.5-4-4.95-4-2.1 0-3.9 1.2-4.65 3.05-1.9.2-3.35 1.7-3.35 3.6 0 1.75 1.45 3.05 3.3 3.05Z"/><path fill="#2563EB" d="M9.5 11.1h5v1.35h-1.75v3.25h-1.5v-3.25H9.5V11.1Z"/></svg>`,
+    'brand-svg-camscanner': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#0F2E3E" stroke="#00C4B3" stroke-width="1.1"/><path fill="#00C4B3" d="M2 16.5L7.5 22H4.2C2.9 22 2 21.1 2 19.8V16.5Z"/><rect x="4.5" y="11.3" width="15" height="1.5" rx="0.75" fill="#00C4B3" opacity="0.85"/><text x="12" y="14.9" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-weight="800" font-size="8.6">CS</text></svg>`,
+    'brand-svg-vivo': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#415FFF"/><path fill="#FFFFFF" d="M7.6 16.5h9c1.65 0 2.9-1.15 2.9-2.75 0-1.45-1.1-2.6-2.55-2.75-.42-2.15-2.3-3.75-4.65-3.75-1.98 0-3.7 1.15-4.4 2.9-1.8.2-3.15 1.6-3.15 3.4 0 1.68 1.35 2.95 2.85 2.95Z"/><path fill="#415FFF" d="M9.7 10.6l2.3 3.7 2.3-3.7h-1.4l-.9 1.6-.9-1.6H9.7Z"/></svg>`,
+    'brand-svg-cod': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#18181B" stroke="#F59E0B" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#F59E0B" stroke-width="1.3"/><path stroke="#F59E0B" stroke-width="1.6" stroke-linecap="round" d="M12 3.5V6.5M12 17.5V20.5M3.5 12H6.5M17.5 12H20.5"/><circle cx="12" cy="12" r="1.8" fill="#EF4444"/></svg>`,
+    'brand-svg-mars': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#DC2626"/><path fill="#FFFFFF" d="M6.2 17.5V6.5h2.7l3.1 4.95L15.1 6.5h2.7v11h-2.55v-6.7l-3.25 4.95-3.25-4.95v6.7H6.2Z"/></svg>`,
+    'brand-svg-dmss': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#0284C7"/><path fill="#FFFFFF" d="M6 12.2c0-3.3 2.7-6 6-6s6 2.7 6 6v1.8c0 1.4-1.1 2.5-2.5 2.5h-7c-1.4 0-2.5-1.1-2.5-2.5v-1.8Z"/><circle cx="12" cy="12.2" r="3" fill="#0F172A"/><circle cx="12" cy="12.2" r="1.2" fill="#38BDF8"/></svg>`,
+    'brand-svg-smartpss': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#0D9488"/><rect x="4.8" y="5.8" width="14.4" height="9.8" rx="1.6" fill="#FFFFFF"/><polygon fill="#0D9488" points="10.4,8.6 15,10.7 10.4,12.8"/><rect x="8.5" y="17.1" width="7" height="1.7" rx="0.85" fill="#FFFFFF"/></svg>`,
+    'brand-svg-broadcam': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0284C7"/><circle cx="12" cy="11.2" r="4.8" fill="#FFFFFF"/><circle cx="12" cy="11.2" r="2.2" fill="#0F172A"/><circle cx="17.4" cy="6.6" r="1.6" fill="#EF4444"/><rect x="7.8" y="17.3" width="8.4" height="1.8" rx="0.9" fill="#FFFFFF"/></svg>`,
+    'brand-svg-linkshortify': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pnLs{{UID}}" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#10B981"/><stop offset="100%" stop-color="#6366F1"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#pnLs{{UID}})"/><path fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 13.8a3.6 3.6 0 0 0 5.1 0l2.1-2.1a3.6 3.6 0 0 0-5.1-5.1l-1.2 1.2M14 10.2a3.6 3.6 0 0 0-5.1 0l-2.1 2.1a3.6 3.6 0 0 0 5.1 5.1l1.2-1.2"/></svg>`,
+    'brand-svg-cctv': `<svg class="brand-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="#1E293B" stroke="#475569" stroke-width="1"/><path fill="#E2E8F0" d="M5.2 8.8l9.8-3.2 2.4 5.2-9.5 3.1a1.2 1.2 0 0 1-1.45-.68L4.7 10.15a1.1 1.1 0 0 1 .5-1.35Z"/><path stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" fill="none" d="M10.5 13.2v3.6H6.2"/><circle cx="17.2" cy="14.5" r="1.8" fill="#EF4444"/></svg>`
+  };
+
+  function renderIconGlyphHtml(iconId = '', fallbackStyle = '') {
+    if (!iconId) iconId = 'fa-folder';
+    const rawId = String(iconId).trim();
+    if (Object.prototype.hasOwnProperty.call(BRAND_SVG_TEMPLATES, rawId)) {
+      const uid = ++_brandSvgUid;
+      return BRAND_SVG_TEMPLATES[rawId].replace(/\{\{UID\}\}/g, String(uid));
+    }
+    const brandStyle = getBrandColorStyle(rawId);
+    const styleStr = brandStyle || fallbackStyle || '';
+    return `<i class="${formatIconClass(rawId)}" style="${styleStr}"></i>`;
+  }
+
   function getBrandColorStyle(iconId = '') {
     if (!iconId) return '';
     const id = iconId.toLowerCase();
@@ -1697,13 +1745,13 @@
     // Neobanks & Banks
     if (id.includes('slice')) return 'color:#8000FF;';
     if (id.includes('jupiter')) return 'color:#00D2A0;';
-    if (id.includes('sbi')) return 'color:#0072BC;';
+    if (id.includes('sbi')) return 'color:#00AEEF;';
     if (id.includes('hdfc')) return 'color:#004C8F;';
     if (id.includes('icici')) return 'color:#F37021;';
     if (id.includes('axis')) return 'color:#97144D;';
     if (id.includes('kotak')) return 'color:#EE1C25;';
     if (id.includes('paytm')) return 'color:#00BAF2;';
-    if (id.includes('phonepe')) return 'color:#5F259F;';
+    if (id.includes('phonepe')) return 'color:#A855F7;';
     if (id.includes('cred')) return 'color:#FFFFFF;';
     if (id.includes('fi.money') || id.includes('fi-money')) return 'color:#00D084;';
     if (id.includes('niyo')) return 'color:#0052FF;';
@@ -1731,7 +1779,7 @@
     if (id.includes('microsoft') || id.includes('windows')) return 'color:#00A4EF;';
     if (id.includes('chrome')) return 'color:#4285F4;';
     if (id.includes('firefox')) return 'color:#FF7139;';
-    if (id.includes('paypal')) return 'color:#003087;';
+    if (id.includes('paypal')) return 'color:#009CDE;';
     if (id.includes('stripe')) return 'color:#635BFF;';
     if (id.includes('bitcoin') || id.includes('btc')) return 'color:#F7931A;';
     if (id.includes('ethereum') || id.includes('eth')) return 'color:#627EEA;';
@@ -1781,35 +1829,79 @@
     return 'color:#8b5cf6;';
   }
 
+  function extractHostnameFromUrl(rawUrl = '') {
+    const cleaned = String(rawUrl || '').trim();
+    if (!cleaned) return '';
+    try {
+      const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+      const u = new URL(normalized);
+      return u.hostname.toLowerCase().replace(/^www\./, '');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function containsWordPhrase(haystackLower, phraseLower) {
+    if (!haystackLower || !phraseLower) return false;
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(phraseLower)}(?:$|[^a-z0-9])`);
+    return re.test(haystackLower);
+  }
+
+  function matchBrandIconForItem(item) {
+    if (!item) return null;
+    const titleLower = String(item.title || '').trim().toLowerCase();
+    const host = extractHostnameFromUrl(item.url || '');
+
+    if (host) {
+      const domainMatch = CATEGORY_ICONS.find(b => Array.isArray(b.domains) && b.domains.some(d => host === d || host.endsWith('.' + d)));
+      if (domainMatch) return domainMatch;
+    }
+
+    if (titleLower) {
+      const titleMatch = CATEGORY_ICONS.find(b => {
+        if (Array.isArray(b.matchTerms) && b.matchTerms.length > 0) {
+          return b.matchTerms.some(term => containsWordPhrase(titleLower, term.toLowerCase()));
+        }
+        if (b.id.startsWith('brand-svg-') || b.id.includes('fa-brands') || b.id.includes('brand-')) {
+          return containsWordPhrase(titleLower, b.name.toLowerCase());
+        }
+        return false;
+      });
+      if (titleMatch) return titleMatch;
+    }
+
+    return null;
+  }
+
   function getIconHtml(item) {
     if (!item) return '<i class="fa-solid fa-globe"></i>';
 
-    // 1. If item has custom chosen icon, use it with authentic official brand color
+    // 1. If item has custom chosen icon, use authentic brand SVG or FontAwesome glyph
     if (item.icon) {
-      return `<i class="${formatIconClass(item.icon)}" style="${getBrandColorStyle(item.icon)}"></i>`;
+      return renderIconGlyphHtml(item.icon);
     }
 
-    // 2. Fallback based on item.type
+    // 2. Fallback based on item.type for cards, bank accounts & notes
     if (item.type === 'card') return '<i class="fa-regular fa-credit-card" style="color:var(--accent-purple);"></i>';
     if (item.type === 'bank') return '<i class="fa-solid fa-building-columns" style="color:var(--accent-purple);"></i>';
     if (item.type === 'note') return '<i class="fa-regular fa-note-sticky" style="color:var(--accent-purple);"></i>';
-    
+
     if (state.customCategories) {
       const cat = state.customCategories.find(c => c.id === item.type);
-      if (cat) return `<i class="${formatIconClass(cat.icon || 'fa-folder')}" style="color:${escapeHtml(cat.color || '#8b5cf6')};"></i>`;
+      if (cat) return renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || '#8b5cf6')};`);
     }
 
-    // Auto-detect brand from title or URL string if no custom icon (e.g. Title/URL = "Instagram", "Render", "Jupiter", "SBI", "HDFC", "Truecaller", "Google", "WhatsApp", etc.)
-    const searchString = `${item.title || ''} ${item.url || ''}`.toLowerCase();
-    if (searchString.trim()) {
-      const matchedBrand = CATEGORY_ICONS.find(b => {
-        const nameLower = b.name.toLowerCase();
-        const tagStr = (b.tags || '').toLowerCase();
-        return searchString.includes(nameLower) || (b.id.includes('brand-') && tagStr.split(' ').some(t => t.length > 3 && searchString.includes(t)));
-      });
-      if (matchedBrand) {
-        return `<i class="${formatIconClass(matchedBrand.id)}" style="${getBrandColorStyle(matchedBrand.id)}"></i>`;
-      }
+    // 3. Auto-detect exact brand icon from URL domain or word-bounded Title (never raw substring collisions)
+    const matchedBrand = matchBrandIconForItem(item);
+    if (matchedBrand) {
+      return renderIconGlyphHtml(matchedBrand.id);
+    }
+
+    // 4. Real domain favicon fallback when URL points to an external site
+    const host = extractHostnameFromUrl(item.url || '');
+    if (host && host.includes('.') && host !== 'localhost') {
+      const favUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+      return `<img class="brand-domain-favicon" src="${favUrl}" alt="" referrerpolicy="no-referrer">`;
     }
 
     return '<i class="fa-solid fa-globe" style="color:var(--text-muted);"></i>';
@@ -2778,7 +2870,7 @@
 
         moveFlyout.innerHTML = categories.map(cat => `
           <button type="button" class="bulk-move-item" data-cat="${escapeHtml(cat.id)}">
-            <i class="${formatIconClass(cat.icon || 'fa-folder')}" style="color:${cat.color || 'var(--text-muted)'};"></i>
+            ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${cat.color || 'var(--text-muted)'};`)}
             <span>${escapeHtml(cat.name)}</span>
           </button>
         `).join('');
@@ -3691,76 +3783,101 @@
 
   // --- NOTION VISUAL ICON PICKER DATASET (300+ ICONS) ---
   const CATEGORY_ICONS = [
+    // Official App & Web Service Brand Logos (Ordered Specific-Before-Generic)
+    { id: 'brand-svg-gmail', name: 'Gmail', tags: 'gmail google email mail inbox', domains: ['mail.google.com', 'gmail.com'], matchTerms: ['gmail'] },
+    { id: 'brand-svg-gauth', name: 'Google Authenticator', tags: 'google authenticator 2fa totp otp', domains: ['authenticator.google.com'], matchTerms: ['google authenticator', 'authenticator'] },
+    { id: 'brand-svg-google', name: 'Google', tags: 'google search workspace', domains: ['google.com', 'accounts.google.com'], matchTerms: ['google'] },
+    { id: 'brand-svg-microsoft', name: 'Microsoft', tags: 'microsoft live outlook windows azure office', domains: ['microsoft.com', 'account.microsoft.com', 'live.com', 'outlook.com'], matchTerms: ['microsoft', 'outlook'] },
+    { id: 'brand-svg-proton', name: 'Proton Mail', tags: 'proton protonmail email encrypted', domains: ['proton.me', 'protonmail.com'], matchTerms: ['proton mail', 'protonmail', 'proton'] },
+    { id: 'brand-svg-simplelogin', name: 'SimpleLogin', tags: 'simplelogin simple login email alias', domains: ['simplelogin.io'], matchTerms: ['simplelogin', 'simple login'] },
+    { id: 'brand-svg-dashlane', name: 'Dashlane', tags: 'dashlane daslane password manager', domains: ['dashlane.com'], matchTerms: ['dashlane', 'daslane'] },
+    { id: 'brand-svg-wise', name: 'Wise', tags: 'wise transferwise finance bank', domains: ['wise.com'], matchTerms: ['wise', 'wise account'] },
+    { id: 'brand-svg-paypal', name: 'PayPal', tags: 'paypal payment wallet finance', domains: ['paypal.com'], matchTerms: ['paypal'] },
+    { id: 'brand-svg-metamask', name: 'MetaMask', tags: 'metamask crypto web3 wallet ethereum', domains: ['metamask.io'], matchTerms: ['metamask'] },
+    { id: 'brand-svg-adobe', name: 'Adobe', tags: 'adobe id creative cloud pdf', domains: ['adobe.com', 'account.adobe.com'], matchTerms: ['adobe', 'adobe id'] },
+    { id: 'brand-svg-instagram', name: 'Instagram', tags: 'instagram insta social photo', domains: ['instagram.com'], matchTerms: ['instagram'] },
+    { id: 'brand-svg-telegram', name: 'Telegram', tags: 'telegram chat messenger social', domains: ['telegram.org', 'web.telegram.org', 't.me'], matchTerms: ['telegram'] },
+    { id: 'brand-svg-snapchat', name: 'Snapchat', tags: 'snapchat snap social chat', domains: ['snapchat.com'], matchTerms: ['snapchat'] },
+    { id: 'fa-brands fa-discord', name: 'Discord', tags: 'discord chat voice gaming social', domains: ['discord.com'], matchTerms: ['discord'] },
+    { id: 'fa-brands fa-x-twitter', name: 'X / Twitter', tags: 'x twitter social', domains: ['x.com', 'twitter.com'], matchTerms: ['x (twitter)', 'twitter', 'x'] },
+    { id: 'fa-brands fa-amazon', name: 'Amazon', tags: 'amazon prime shopping aws', domains: ['amazon.com', 'amazon.in'], matchTerms: ['amazon'] },
+    { id: 'brand-svg-sbi', name: 'SBI / Yono', tags: 'sbi yono state bank india banking', domains: ['onlinesbi.sbi', 'sbi.co.in'], matchTerms: ['sbi', 'yono', 'yono sbi'] },
+    { id: 'brand-svg-phonepe', name: 'PhonePe', tags: 'phonepe upi payments india', domains: ['phonepe.com'], matchTerms: ['phonepe'] },
+    { id: 'brand-svg-indie', name: 'Indie', tags: 'indie indusind bank banking', domains: ['indie.indusind.com'], matchTerms: ['indie'] },
+    { id: 'brand-svg-jio', name: 'Jio Finance', tags: 'jio jiofinance finance telecom banking', domains: ['jio.com'], matchTerms: ['jio finance', 'jio'] },
+    { id: 'brand-svg-steam', name: 'Steam', tags: 'steam valve games store gaming', domains: ['steampowered.com', 'store.steampowered.com'], matchTerms: ['steam'] },
+    { id: 'brand-svg-epic', name: 'Epic Games', tags: 'epic games store gaming fortnite', domains: ['epicgames.com'], matchTerms: ['epic', 'epic games'] },
+    { id: 'brand-svg-cod', name: 'Call of Duty', tags: 'call of duty cod activision gaming', domains: ['callofduty.com'], matchTerms: ['call of duty', 'cod'] },
+    { id: 'brand-svg-picsart', name: 'PicsArt', tags: 'picsart photo editor app', domains: ['picsart.com'], matchTerms: ['picsart'] },
+    { id: 'brand-svg-terabox', name: 'TeraBox', tags: 'terabox cloud drive storage', domains: ['terabox.com'], matchTerms: ['terabox'] },
+    { id: 'brand-svg-camscanner', name: 'CamScanner', tags: 'camscanner pdf scanner app', domains: ['camscanner.com'], matchTerms: ['camscanner'] },
+    { id: 'brand-svg-vivo', name: 'Vivo Cloud', tags: 'vivo vivo cloud phone backup', domains: ['vivo.com'], matchTerms: ['vivo cloud', 'vivo'] },
+    { id: 'brand-svg-mars', name: 'Mars By GHC', tags: 'mars ghc grooming wellness', domains: ['marsghc.com'], matchTerms: ['mars by ghc', 'mars'] },
+    { id: 'brand-svg-dmss', name: 'DMSS', tags: 'dmss dahua cctv camera security', matchTerms: ['dmss'] },
+    { id: 'brand-svg-smartpss', name: 'SmartPSS-Lite', tags: 'smartpss smartpss-lite dahua vms cctv', matchTerms: ['smartpss-lite', 'smartpss'] },
+    { id: 'brand-svg-broadcam', name: 'Broadcam', tags: 'broadcam camera stream webcam', matchTerms: ['broadcam'] },
+    { id: 'brand-svg-linkshortify', name: 'Link Shortify', tags: 'link shortify url shortener links', matchTerms: ['link shortify', 'linkshortify'] },
+    { id: 'brand-svg-cctv', name: 'CCTV Camera', tags: 'cctv camera dvr nvr security', matchTerms: ['cctv camera', 'cctv'] },
+    { id: 'fa-wifi', name: 'WiFi Router', tags: 'wifi router internet network', matchTerms: ['wifi', 'wi-fi'] },
+    { id: 'fa-solid fa-building-columns brand-sbi', name: 'Bank', tags: 'bank banking account finance', matchTerms: ['bank'] },
+
     // Cloud & Developer Platforms
-    { id: 'fa-solid fa-cloud-arrow-up brand-render', name: 'Render', tags: 'render render.com cloud hosting web deploy server' },
-    { id: 'fa-solid fa-server brand-heroku', name: 'Heroku', tags: 'heroku heroku.com cloud paas hosting server' },
-    { id: 'fa-solid fa-caret-up brand-vercel', name: 'Vercel', tags: 'vercel vercel.com nextjs frontend cloud hosting' },
-    { id: 'fa-solid fa-diagram-project brand-netlify', name: 'Netlify', tags: 'netlify netlify.com static jamstack hosting' },
-    { id: 'fa-solid fa-bolt brand-supabase', name: 'Supabase', tags: 'supabase supabase.com postgres database firebase' },
-    { id: 'fa-solid fa-fire-flame-curved brand-firebase', name: 'Firebase', tags: 'firebase google.firebase database auth' },
-    { id: 'fa-solid fa-leaf brand-mongodb', name: 'MongoDB', tags: 'mongodb mongo database nosql' },
-    { id: 'fa-solid fa-paper-plane brand-postman', name: 'Postman', tags: 'postman api http test' },
+    { id: 'fa-solid fa-cloud-arrow-up brand-render', name: 'Render', tags: 'render render.com deploy host', domains: ['render.com'], matchTerms: ['render'] },
+    { id: 'fa-solid fa-server brand-heroku', name: 'Heroku', tags: 'heroku heroku.com paas', domains: ['heroku.com'], matchTerms: ['heroku'] },
+    { id: 'fa-solid fa-caret-up brand-vercel', name: 'Vercel', tags: 'vercel vercel.com nextjs', domains: ['vercel.com'], matchTerms: ['vercel'] },
+    { id: 'fa-solid fa-diagram-project brand-netlify', name: 'Netlify', tags: 'netlify netlify.com hosting', domains: ['netlify.com'], matchTerms: ['netlify'] },
+    { id: 'fa-solid fa-bolt brand-supabase', name: 'Supabase', tags: 'supabase supabase.com postgres', domains: ['supabase.com'], matchTerms: ['supabase'] },
+    { id: 'fa-solid fa-fire-flame-curved brand-firebase', name: 'Firebase', tags: 'firebase database auth', domains: ['firebase.google.com'], matchTerms: ['firebase'] },
+    { id: 'fa-solid fa-leaf brand-mongodb', name: 'MongoDB', tags: 'mongodb nosql database', domains: ['mongodb.com'], matchTerms: ['mongodb'] },
+    { id: 'fa-solid fa-paper-plane brand-postman', name: 'Postman', tags: 'postman api', domains: ['postman.com'], matchTerms: ['postman'] },
 
-    // Neobanks, UPI & Banking
-    { id: 'fa-solid fa-pizza-slice brand-slice', name: 'Slice Bank', tags: 'slice slice.bank.in card neobank finance bank' },
-    { id: 'fa-solid fa-rocket brand-jupiter', name: 'Jupiter Money', tags: 'jupiter jupiter.money neobank bank finance' },
-    { id: 'fa-solid fa-building-columns brand-sbi', name: 'SBI Bank', tags: 'sbi state bank of india bank building' },
-    { id: 'fa-solid fa-money-check-dollar brand-hdfc', name: 'HDFC Bank', tags: 'hdfc hdfcbank bank card finance' },
-    { id: 'fa-solid fa-piggy-bank brand-icici', name: 'ICICI Bank', tags: 'icici icicibank bank card finance' },
-    { id: 'fa-solid fa-wallet brand-axis', name: 'Axis Bank', tags: 'axis axisbank bank card finance' },
-    { id: 'fa-solid fa-shield-halved brand-cred', name: 'CRED', tags: 'cred cred.club credit card rewards finance' },
-    { id: 'fa-solid fa-qrcode brand-paytm', name: 'Paytm / Paytm Bank', tags: 'paytm paytmbank upi wallet bank' },
-    { id: 'fa-solid fa-mobile-screen-button brand-phonepe', name: 'PhonePe', tags: 'phonepe upi wallet pay' },
-    { id: 'fa-solid fa-bolt brand-fi', name: 'Fi Money', tags: 'fi fi.money neobank bank finance' },
-    { id: 'fa-solid fa-plane-departure brand-niyo', name: 'Niyo Global', tags: 'niyo goniyo travel card bank' },
+    // Neobanks & Indian Banking
+    { id: 'fa-solid fa-pizza-slice brand-slice', name: 'Slice Bank', tags: 'slice slice.bank.in neobank', domains: ['sliceit.com', 'slice.bank.in'], matchTerms: ['slice'] },
+    { id: 'fa-solid fa-rocket brand-jupiter', name: 'Jupiter Money', tags: 'jupiter jupiter.money neobank', domains: ['jupiter.money'], matchTerms: ['jupiter'] },
+    { id: 'fa-solid fa-money-check-dollar brand-hdfc', name: 'HDFC Bank', tags: 'hdfc hdfcbank bank card', domains: ['hdfcbank.com'], matchTerms: ['hdfc'] },
+    { id: 'fa-solid fa-piggy-bank brand-icici', name: 'ICICI Bank', tags: 'icici icicibank bank card', domains: ['icicibank.com'], matchTerms: ['icici'] },
+    { id: 'fa-solid fa-wallet brand-axis', name: 'Axis Bank', tags: 'axis axisbank bank card', domains: ['axisbank.com'], matchTerms: ['axis bank', 'axis'] },
+    { id: 'fa-solid fa-shield-halved brand-cred', name: 'CRED', tags: 'cred cred.club credit card rewards', domains: ['cred.club'], matchTerms: ['cred'] },
+    { id: 'fa-solid fa-qrcode brand-paytm', name: 'Paytm / Paytm Bank', tags: 'paytm paytmbank upi wallet', domains: ['paytm.com'], matchTerms: ['paytm'] },
+    { id: 'fa-solid fa-bolt brand-fi', name: 'Fi Money', tags: 'fi fi.money neobank', domains: ['fi.money'], matchTerms: ['fi money'] },
+    { id: 'fa-solid fa-plane-departure brand-niyo', name: 'Niyo Global', tags: 'niyo goniyo travel card', domains: ['goniyo.com'], matchTerms: ['niyo'] },
 
-    // Social Media & Popular Brands
-    { id: 'fa-solid fa-phone-volume brand-truecaller', name: 'Truecaller', tags: 'truecaller caller id phone call contact brand' },
-    { id: 'fa-brands fa-github', name: 'GitHub', tags: 'github code repo git social brand' },
-    { id: 'fa-brands fa-google', name: 'Google', tags: 'google gmail search drive social brand' },
-    { id: 'fa-brands fa-twitter', name: 'Twitter', tags: 'twitter tweet social brand' },
-    { id: 'fa-brands fa-x-twitter', name: 'X / Twitter', tags: 'x twitter social brand' },
-    { id: 'fa-brands fa-instagram', name: 'Instagram', tags: 'instagram insta photo social brand' },
-    { id: 'fa-brands fa-facebook', name: 'Facebook', tags: 'facebook fb meta social brand' },
-    { id: 'fa-brands fa-linkedin', name: 'LinkedIn', tags: 'linkedin work job social brand' },
-    { id: 'fa-brands fa-youtube', name: 'YouTube', tags: 'youtube video media social brand' },
-    { id: 'fa-brands fa-whatsapp', name: 'WhatsApp', tags: 'whatsapp chat message social brand' },
-    { id: 'fa-brands fa-telegram', name: 'Telegram', tags: 'telegram chat channel social brand' },
-    { id: 'fa-brands fa-discord', name: 'Discord', tags: 'discord chat voice gaming social brand' },
-    { id: 'fa-brands fa-spotify', name: 'Spotify', tags: 'spotify music audio streaming brand' },
-    { id: 'fa-brands fa-reddit', name: 'Reddit', tags: 'reddit forum discussion social brand' },
-    { id: 'fa-brands fa-twitch', name: 'Twitch', tags: 'twitch stream gaming live brand' },
-    { id: 'fa-brands fa-tiktok', name: 'TikTok', tags: 'tiktok video short social brand' },
-    { id: 'fa-brands fa-snapchat', name: 'Snapchat', tags: 'snapchat photo story social brand' },
-    { id: 'fa-brands fa-steam', name: 'Steam', tags: 'steam games store valve brand' },
-    { id: 'fa-brands fa-apple', name: 'Apple', tags: 'apple mac iphone ios brand' },
-    { id: 'fa-brands fa-amazon', name: 'Amazon', tags: 'amazon shop prime aws brand' },
-    { id: 'fa-brands fa-microsoft', name: 'Microsoft', tags: 'microsoft windows office azure brand' },
-    { id: 'fa-brands fa-chrome', name: 'Chrome', tags: 'chrome google browser brand' },
-    { id: 'fa-brands fa-firefox', name: 'Firefox', tags: 'firefox mozilla browser brand' },
-    { id: 'fa-brands fa-stripe', name: 'Stripe', tags: 'stripe payment checkout brand' },
-    { id: 'fa-brands fa-paypal', name: 'PayPal', tags: 'paypal payment wallet brand' },
-    { id: 'fa-brands fa-bitcoin', name: 'Bitcoin', tags: 'bitcoin btc crypto brand' },
-    { id: 'fa-brands fa-ethereum', name: 'Ethereum', tags: 'ethereum eth crypto brand' },
-    { id: 'fa-brands fa-dribbble', name: 'Dribbble', tags: 'dribbble design portfolio brand' },
-    { id: 'fa-brands fa-figma', name: 'Figma', tags: 'figma design ui mockup brand' },
-    { id: 'fa-brands fa-slack', name: 'Slack', tags: 'slack chat work team brand' },
-    { id: 'fa-solid fa-book-bookmark brand-notion', name: 'Notion', tags: 'notion notes wiki workspace brand' },
-    { id: 'fa-brands fa-trello', name: 'Trello', tags: 'trello kanban board tasks brand' },
-    { id: 'fa-brands fa-pinterest', name: 'Pinterest', tags: 'pinterest pin board image brand' },
-    { id: 'fa-brands fa-medium', name: 'Medium', tags: 'medium blog article write brand' },
-    { id: 'fa-brands fa-quora', name: 'Quora', tags: 'quora qa answer social brand' },
-    { id: 'fa-brands fa-vimeo', name: 'Vimeo', tags: 'vimeo video stream brand' },
-    { id: 'fa-brands fa-soundcloud', name: 'SoundCloud', tags: 'soundcloud music audio brand' },
-    { id: 'fa-brands fa-gitlab', name: 'GitLab', tags: 'gitlab code repo git brand' },
-    { id: 'fa-brands fa-bitbucket', name: 'Bitbucket', tags: 'bitbucket code repo git brand' },
-    { id: 'fa-brands fa-docker', name: 'Docker', tags: 'docker container devops brand' },
-    { id: 'fa-brands fa-aws', name: 'AWS', tags: 'aws amazon cloud server brand' },
-    { id: 'fa-brands fa-npm', name: 'npm', tags: 'npm node js package brand' },
-    { id: 'fa-brands fa-python', name: 'Python', tags: 'python py code brand' },
-    { id: 'fa-brands fa-js', name: 'JavaScript', tags: 'javascript js web brand' },
-    { id: 'fa-brands fa-react', name: 'React', tags: 'react js ui web brand' },
-    { id: 'fa-brands fa-node', name: 'NodeJS', tags: 'node js server brand' },
+    // Other Popular Platforms
+    { id: 'fa-solid fa-phone-volume brand-truecaller', name: 'Truecaller', tags: 'truecaller caller id', domains: ['truecaller.com'], matchTerms: ['truecaller'] },
+    { id: 'fa-brands fa-github', name: 'GitHub', tags: 'github code repo git', domains: ['github.com'], matchTerms: ['github'] },
+    { id: 'fa-brands fa-facebook', name: 'Facebook', tags: 'facebook fb meta social', domains: ['facebook.com'], matchTerms: ['facebook'] },
+    { id: 'fa-brands fa-linkedin', name: 'LinkedIn', tags: 'linkedin work job social', domains: ['linkedin.com'], matchTerms: ['linkedin'] },
+    { id: 'fa-brands fa-youtube', name: 'YouTube', tags: 'youtube video media social', domains: ['youtube.com'], matchTerms: ['youtube'] },
+    { id: 'fa-brands fa-whatsapp', name: 'WhatsApp', tags: 'whatsapp chat message', domains: ['whatsapp.com'], matchTerms: ['whatsapp'] },
+    { id: 'fa-brands fa-spotify', name: 'Spotify', tags: 'spotify music audio streaming', domains: ['spotify.com'], matchTerms: ['spotify'] },
+    { id: 'fa-brands fa-reddit', name: 'Reddit', tags: 'reddit forum discussion', domains: ['reddit.com'], matchTerms: ['reddit'] },
+    { id: 'fa-brands fa-twitch', name: 'Twitch', tags: 'twitch stream gaming', domains: ['twitch.tv'], matchTerms: ['twitch'] },
+    { id: 'fa-brands fa-tiktok', name: 'TikTok', tags: 'tiktok video short social', domains: ['tiktok.com'], matchTerms: ['tiktok'] },
+    { id: 'fa-brands fa-apple', name: 'Apple', tags: 'apple mac iphone icloud', domains: ['apple.com', 'icloud.com'], matchTerms: ['apple', 'icloud'] },
+    { id: 'fa-brands fa-chrome', name: 'Chrome', tags: 'chrome browser', matchTerms: ['chrome'] },
+    { id: 'fa-brands fa-firefox', name: 'Firefox', tags: 'firefox mozilla browser', domains: ['mozilla.org'], matchTerms: ['firefox'] },
+    { id: 'fa-brands fa-stripe', name: 'Stripe', tags: 'stripe payment checkout', domains: ['stripe.com'], matchTerms: ['stripe'] },
+    { id: 'fa-brands fa-bitcoin', name: 'Bitcoin', tags: 'bitcoin btc crypto', matchTerms: ['bitcoin'] },
+    { id: 'fa-brands fa-ethereum', name: 'Ethereum', tags: 'ethereum eth crypto', matchTerms: ['ethereum'] },
+    { id: 'fa-brands fa-dribbble', name: 'Dribbble', tags: 'dribbble design portfolio', domains: ['dribbble.com'], matchTerms: ['dribbble'] },
+    { id: 'fa-brands fa-figma', name: 'Figma', tags: 'figma design ui mockup', domains: ['figma.com'], matchTerms: ['figma'] },
+    { id: 'fa-brands fa-slack', name: 'Slack', tags: 'slack chat work team', domains: ['slack.com'], matchTerms: ['slack'] },
+    { id: 'fa-solid fa-book-bookmark brand-notion', name: 'Notion', tags: 'notion notes wiki workspace', domains: ['notion.so'], matchTerms: ['notion'] },
+    { id: 'fa-brands fa-trello', name: 'Trello', tags: 'trello kanban board tasks', domains: ['trello.com'], matchTerms: ['trello'] },
+    { id: 'fa-brands fa-pinterest', name: 'Pinterest', tags: 'pinterest pin board', domains: ['pinterest.com'], matchTerms: ['pinterest'] },
+    { id: 'fa-brands fa-medium', name: 'Medium', tags: 'medium blog article', domains: ['medium.com'], matchTerms: ['medium'] },
+    { id: 'fa-brands fa-quora', name: 'Quora', tags: 'quora qa social', domains: ['quora.com'], matchTerms: ['quora'] },
+    { id: 'fa-brands fa-vimeo', name: 'Vimeo', tags: 'vimeo video stream', domains: ['vimeo.com'], matchTerms: ['vimeo'] },
+    { id: 'fa-brands fa-soundcloud', name: 'SoundCloud', tags: 'soundcloud music audio', domains: ['soundcloud.com'], matchTerms: ['soundcloud'] },
+    { id: 'fa-brands fa-gitlab', name: 'GitLab', tags: 'gitlab code repo git', domains: ['gitlab.com'], matchTerms: ['gitlab'] },
+    { id: 'fa-brands fa-bitbucket', name: 'Bitbucket', tags: 'bitbucket code repo git', domains: ['bitbucket.org'], matchTerms: ['bitbucket'] },
+    { id: 'fa-brands fa-docker', name: 'Docker', tags: 'docker container devops', domains: ['docker.com'], matchTerms: ['docker'] },
+    { id: 'fa-brands fa-aws', name: 'AWS', tags: 'aws amazon cloud', domains: ['aws.amazon.com'], matchTerms: ['aws'] },
+    { id: 'fa-brands fa-npm', name: 'npm', tags: 'npm node package', domains: ['npmjs.com'], matchTerms: ['npm'] },
+    { id: 'fa-brands fa-python', name: 'Python', tags: 'python py code', matchTerms: ['python'] },
+    { id: 'fa-brands fa-js', name: 'JavaScript', tags: 'javascript js web', matchTerms: ['javascript'] },
+    { id: 'fa-brands fa-react', name: 'React', tags: 'react ui web', matchTerms: ['react'] },
+    { id: 'fa-brands fa-node', name: 'NodeJS', tags: 'node nodejs server', matchTerms: ['nodejs'] },
 
     // General & Interface
     { id: 'fa-folder', name: 'Folder', tags: 'general file directory' },
@@ -4035,14 +4152,11 @@
     const currentIcon = selectedInput ? selectedInput.value : 'fa-folder';
 
 
-    grid.innerHTML = filtered.map(icon => {
-      const brandStyle = getBrandColorStyle(icon.id);
-      return `
+    grid.innerHTML = filtered.map(icon => `
         <button type="button" class="icon-picker-btn ${icon.id === currentIcon ? 'active' : ''}" data-icon-id="${icon.id}" title="${escapeHtml(icon.name)}" style="display:inline-flex; align-items:center; justify-content:center;">
-          <i class="${formatIconClass(icon.id)}" style="${brandStyle}"></i>
+          ${renderIconGlyphHtml(icon.id)}
         </button>
-      `;
-    }).join('');
+      `).join('');
 
 
     grid.querySelectorAll('.icon-picker-btn').forEach(btn => {
@@ -4066,9 +4180,7 @@
     if (hiddenInput) hiddenInput.value = iconData.id;
 
     if (previewEl) {
-      const brandStyle = getBrandColorStyle(iconData.id);
-      const styleStr = brandStyle || `color:${color};`;
-      previewEl.innerHTML = `<i class="${formatIconClass(iconData.id)}" style="${styleStr}"></i>`;
+      previewEl.innerHTML = renderIconGlyphHtml(iconData.id, `color:${color};`);
     }
     if (labelEl) {
       labelEl.textContent = iconData.name;
@@ -4085,7 +4197,7 @@
 
     if (input) input.value = iconId || '';
     if (preview) {
-      preview.innerHTML = iconId ? `<i class="${formatIconClass(iconId)}" style="${getBrandColorStyle(iconId)}"></i>` : '<i class="fa-solid fa-globe"></i>';
+      preview.innerHTML = iconId ? renderIconGlyphHtml(iconId) : '<i class="fa-solid fa-globe"></i>';
     }
     if (label) {
       if (name) {
@@ -4117,13 +4229,12 @@
       btn.type = 'button';
       btn.className = 'btn-icon-tile';
       btn.title = icon.name;
-      const brandStyle = getBrandColorStyle(icon.id);
       btn.style.cssText = `
         width: 100%; aspect-ratio: 1; min-height: 36px; max-height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);
         background: rgba(255,255,255,0.04); color: #fff; display: flex; align-items: center; justify-content: center;
         font-size: 1rem; cursor: pointer; transition: all 0.15s ease; box-sizing: border-box; padding: 0;
       `;
-      btn.innerHTML = `<i class="${formatIconClass(icon.id)}" style="${brandStyle}"></i>`;
+      btn.innerHTML = renderIconGlyphHtml(icon.id);
 
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -4261,7 +4372,7 @@
         html += `
           <button type="button" class="inline-move-opt-btn ${isCurrent ? 'active' : ''}" data-cat-id="${cat.id}">
             <div style="display:flex; align-items:center; gap:0.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              <i class="${formatIconClass(cat.icon)}" style="color:${cat.color}; font-size:0.82rem; width:14px; text-align:center;"></i>
+              ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${cat.color}; font-size:0.82rem; width:14px; text-align:center;`)}
               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat.name)}</span>
             </div>
             ${isCurrent ? '<i class="fa-solid fa-check" style="color:var(--accent-purple); font-size:0.75rem; flex-shrink:0;"></i>' : ''}
@@ -4277,7 +4388,7 @@
         html += `
           <button type="button" class="inline-move-opt-btn ${isCurrent ? 'active' : ''}" data-cat-id="${cat.id}">
             <div style="display:flex; align-items:center; gap:0.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              <i class="${formatIconClass(cat.icon || 'fa-folder')}" style="color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.82rem; width:14px; text-align:center;"></i>
+              ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.82rem; width:14px; text-align:center;`)}
               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat.name)}</span>
             </div>
             ${isCurrent ? '<i class="fa-solid fa-check" style="color:var(--accent-purple); font-size:0.75rem; flex-shrink:0;"></i>' : ''}
@@ -4360,7 +4471,7 @@
       btn.className = `nav-item ${state.currentCategory === cat.id ? 'active' : ''}`;
       btn.dataset.category = cat.id;
       btn.innerHTML = `
-        <i class="${formatIconClass(cat.icon || 'fa-folder')}" style="color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.95rem;"></i>
+        ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.95rem;`)}
         <span style="flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.88rem;">${escapeHtml(cat.name)}</span>
         <div class="cat-dropdown-wrapper">
           <button type="button" class="btn-icon btn-cat-menu" title="Category Options">
@@ -4398,7 +4509,7 @@
                 <input type="hidden" class="inline-cat-icon-val" value="${escapeHtml(cat.icon || 'fa-folder')}">
                 <button type="button" class="inline-cat-icon-btn" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:0.2rem 0.45rem; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:5px; color:var(--text-main); font-size:0.78rem; cursor:pointer; font-family:inherit; height:26px; box-sizing:border-box;">
                   <div style="display:flex; align-items:center; gap:0.4rem;">
-                    <span class="inline-cat-icon-preview"><i class="${formatIconClass(cat.icon || 'fa-folder')}" style="color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.82rem;"></i></span>
+                    <span class="inline-cat-icon-preview">${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.82rem;`)}</span>
                     <span class="inline-cat-icon-label" style="font-size:0.75rem; color:var(--text-muted);">Change Icon</span>
                   </div>
                   <i class="fa-solid fa-chevron-down" style="font-size:0.65rem; color:var(--text-dim);"></i>
@@ -4549,12 +4660,10 @@
         const currentIcon = iconValInput ? iconValInput.value : 'fa-folder';
 
         iconGrid.innerHTML = filtered.map(i => {
-          const brandStyle = getBrandColorStyle(i.id);
           const curColor = colorValInput ? colorValInput.value : '#8b5cf6';
-          const styleStr = brandStyle || `color:${curColor};`;
           return `
             <button type="button" class="icon-picker-btn ${i.id === currentIcon ? 'active' : ''}" data-icon-id="${i.id}" style="width:24px; height:24px; font-size:0.75rem; border-radius:4px; padding:0; display:inline-flex; align-items:center; justify-content:center;" title="${escapeHtml(i.name)}">
-              <i class="${formatIconClass(i.id)}" style="${styleStr}"></i>
+              ${renderIconGlyphHtml(i.id, `color:${curColor};`)}
             </button>
           `;
         }).join('');
@@ -4565,10 +4674,8 @@
             e.stopPropagation();
             const chosenId = b.dataset.iconId;
             if (iconValInput) iconValInput.value = chosenId;
-            const brandStyle = getBrandColorStyle(chosenId);
             const curColor = colorValInput ? colorValInput.value : '#8b5cf6';
-            const styleStr = brandStyle || `color:${curColor};`;
-            if (iconPreview) iconPreview.innerHTML = `<i class="${formatIconClass(chosenId)}" style="${styleStr} font-size:0.82rem;"></i>`;
+            if (iconPreview) iconPreview.innerHTML = renderIconGlyphHtml(chosenId, `color:${curColor}; font-size:0.82rem;`);
             if (iconPopover) iconPopover.classList.add('hidden');
             adjustCatDropdownPosition(false);
           });
@@ -4613,9 +4720,7 @@
           const newColor = dot.dataset.color;
           if (colorValInput) colorValInput.value = newColor;
           const curIcon = iconValInput ? iconValInput.value : 'fa-folder';
-          const brandStyle = getBrandColorStyle(curIcon);
-          const styleStr = brandStyle || `color:${newColor};`;
-          if (iconPreview) iconPreview.innerHTML = `<i class="${formatIconClass(curIcon)}" style="${styleStr} font-size:0.82rem;"></i>`;
+          if (iconPreview) iconPreview.innerHTML = renderIconGlyphHtml(curIcon, `color:${newColor}; font-size:0.82rem;`);
         });
       });
 
@@ -5507,22 +5612,24 @@
 
     let weakItems = [];
     let reusedMap = {};
+    const auditMap = new Map();
 
     all.forEach(item => {
       if (item.password && item.password.trim() !== '') {
         const st = Generator.calculateStrength(item.password);
-        
         let isStale = false;
         if (item.type === 'login') {
           const pwdTime = item.passwordUpdatedAt || item.updatedAt || item.createdAt || Date.now();
           const daysOld = (Date.now() - pwdTime) / (1000 * 60 * 60 * 24);
           if (daysOld >= 30) isStale = true;
         }
+        const isWeak = (st.score === 'weak' || st.score === 'fair');
 
-        if (st.score === 'weak' || st.score === 'fair' || isStale) {
+        if (isWeak || isStale) {
           weakItems.push({ ...item, _isStale: isStale, _stScore: st.score });
+          auditMap.set(item.id, { item, isStale, isWeak, reuseCount: 0 });
         }
-        
+
         reusedMap[item.password] = reusedMap[item.password] || [];
         reusedMap[item.password].push(item);
       }
@@ -5530,7 +5637,23 @@
 
     let reusedItems = [];
     Object.values(reusedMap).forEach(list => {
-      if (list.length > 1) reusedItems.push(...list);
+      if (list.length > 1) {
+        reusedItems.push(...list);
+        list.forEach(item => {
+          const existing = auditMap.get(item.id);
+          if (existing) {
+            existing.reuseCount = list.length;
+          } else {
+            auditMap.set(item.id, { item, isStale: false, isWeak: false, reuseCount: list.length });
+          }
+        });
+      }
+    });
+
+    const vulnerableEntries = Array.from(auditMap.values()).sort((a, b) => {
+      const scoreA = (a.isWeak ? 4 : 0) + (a.reuseCount > 1 ? 2 : 0) + (a.isStale ? 1 : 0);
+      const scoreB = (b.isWeak ? 4 : 0) + (b.reuseCount > 1 ? 2 : 0) + (b.isStale ? 1 : 0);
+      return scoreB - scoreA;
     });
 
     container.innerHTML = `
@@ -5554,36 +5677,33 @@
 
       <div class="setting-card glass-panel mt-4">
         <h3><i class="fa-solid fa-list-check text-danger"></i> Action Required: Vulnerable Credentials</h3>
-        <p>The following items use weak or duplicated passwords and should be rotated immediately.</p>
+        <p>The following items use weak, reused, or outdated passwords and should be rotated immediately.</p>
         
         <div class="mt-4">
-          ${weakItems.length === 0 && reusedItems.length === 0 ? `
+          ${vulnerableEntries.length === 0 ? `
             <div class="info-banner">
               <i class="fa-solid fa-circle-check text-green"></i>
               <span>Great job! All your stored passwords pass strength & uniqueness security checks.</span>
             </div>
           ` : ''}
 
-          ${weakItems.map(item => `
+          ${vulnerableEntries.map(({ item, isStale, isWeak, reuseCount }) => {
+            const accountLabel = item.username || item.email || item.mobile || 'No user';
+            return `
             <div class="item-body audit-item-row mt-2">
               <div class="audit-item-info">
-                <strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted); font-size:0.85rem;">(${escapeHtml(item.username || 'No user')})</span>
-                ${item._isStale ? '<span class="badge-pill ml-2" style="white-space:nowrap; background:#fbbf24; color:#000;"><i class="fa-solid fa-triangle-exclamation"></i> Outdated</span>' : ''}
-                ${item._stScore === 'weak' || item._stScore === 'fair' ? '<span class="badge-pill weak ml-2" style="white-space:nowrap;">Weak</span>' : ''}
+                <strong>${escapeHtml(item.title)}</strong>
+                <span class="audit-account-sub">(${escapeHtml(accountLabel)})</span>
+                <span class="audit-badges-wrap">
+                  ${isWeak ? '<span class="badge-pill audit-pill-weak"><i class="fa-solid fa-circle-exclamation"></i> Weak</span>' : ''}
+                  ${reuseCount > 1 ? `<span class="badge-pill audit-pill-reused"><i class="fa-solid fa-copy"></i> Reused ×${reuseCount}</span>` : ''}
+                  ${isStale ? '<span class="badge-pill audit-pill-outdated"><i class="fa-solid fa-triangle-exclamation"></i> Outdated</span>' : ''}
+                </span>
               </div>
               <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
             </div>
-          `).join('')}
-
-          ${reusedItems.map(item => `
-            <div class="item-body audit-item-row mt-2">
-              <div class="audit-item-info">
-                <strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted); font-size:0.85rem;">(${escapeHtml(item.username || 'No user')})</span>
-                <span class="badge-pill fair ml-2" style="white-space:nowrap;">Reused</span>
-              </div>
-              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
-            </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -6109,6 +6229,17 @@
       }
     });
 
+    // Fallback gracefully if an external domain favicon fails to load (CSP-safe without inline onerror)
+    document.addEventListener('error', (e) => {
+      const img = e.target;
+      if (img && img.tagName === 'IMG' && img.classList && img.classList.contains('brand-domain-favicon')) {
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-globe';
+        icon.style.color = 'var(--text-muted)';
+        img.replaceWith(icon);
+      }
+    }, true);
+
     // Linked Items (@Mention picker) bindings
     const btnOpenLinkedPicker = document.getElementById('btn-open-linked-item-picker');
     const linkedPopover = document.getElementById('linked-item-popover');
@@ -6372,9 +6503,7 @@
         const previewEl = document.getElementById('inline-create-icon-preview');
         const iconInput2 = document.getElementById('inline-create-cat-icon');
         const curIcon2 = iconInput2 ? iconInput2.value : 'fa-folder';
-        const brandStyle2 = getBrandColorStyle(curIcon2);
-        const styleStr2 = brandStyle2 || `color:${dot.dataset.color};`;
-        if (previewEl) previewEl.innerHTML = `<i class="${formatIconClass(curIcon2)}" style="${styleStr2} font-size:0.82rem;"></i>`;
+        if (previewEl) previewEl.innerHTML = renderIconGlyphHtml(curIcon2, `color:${dot.dataset.color}; font-size:0.82rem;`);
       });
     });
 
@@ -6392,13 +6521,11 @@
       const currentIcon = iconInput ? iconInput.value : 'fa-folder';
 
       inlineCreateIconGrid.innerHTML = filtered.map(i => {
-        const brandStyle = getBrandColorStyle(i.id);
         const colorInput = document.getElementById('inline-create-cat-color');
         const curColor = colorInput ? colorInput.value : '#8b5cf6';
-        const styleStr = brandStyle || `color:${curColor};`;
         return `
           <button type="button" class="icon-picker-btn ${i.id === currentIcon ? 'active' : ''}" data-icon-id="${i.id}" style="width:24px; height:24px; font-size:0.75rem; border-radius:4px; padding:0; display:inline-flex; align-items:center; justify-content:center;" title="${escapeHtml(i.name)}">
-            <i class="${formatIconClass(i.id)}" style="${styleStr}"></i>
+            ${renderIconGlyphHtml(i.id, `color:${curColor};`)}
           </button>
         `;
       }).join('');
@@ -6411,10 +6538,8 @@
           if (iconInput) iconInput.value = chosenId;
           const colorInput = document.getElementById('inline-create-cat-color');
           const curColor = colorInput ? colorInput.value : '#8b5cf6';
-          const brandStyle = getBrandColorStyle(chosenId);
-          const styleStr = brandStyle || `color:${curColor};`;
           const previewEl = document.getElementById('inline-create-icon-preview');
-          if (previewEl) previewEl.innerHTML = `<i class="${formatIconClass(chosenId)}" style="${styleStr} font-size:0.82rem;"></i>`;
+          if (previewEl) previewEl.innerHTML = renderIconGlyphHtml(chosenId, `color:${curColor}; font-size:0.82rem;`);
           if (inlineCreateIconPopover) inlineCreateIconPopover.classList.add('hidden');
         });
       });
@@ -7018,10 +7143,9 @@
         const statusEl = document.getElementById('shared-credential-status');
         if (statusEl) statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-green"></i> Decrypted successfully.`;
         
-        let html = `<div style="font-size:1.2rem; font-weight:700; color:#fff; margin-bottom:1rem; text-align:center;">
-          ${item.type === 'card' ? '<i class="fa-regular fa-credit-card"></i>' : (item.type === 'bank' ? '<i class="fa-solid fa-building-columns"></i>' : (item.type === 'note' ? '<i class="fa-regular fa-note-sticky"></i>' : '<i class="fa-solid fa-globe"></i>'))} 
-          ${escapeHtml(item.title)}
-          <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; margin-top:0.25rem;">${escapeHtml(item.type || 'login')}</div>
+        let html = `<div style="font-size:1.2rem; font-weight:700; color:#fff; margin-bottom:1rem; text-align:center; display:flex; flex-direction:column; align-items:center; gap:0.35rem;">
+          <div style="display:flex; align-items:center; justify-content:center; gap:0.5rem;">${getIconHtml(item)} <span>${escapeHtml(item.title)}</span></div>
+          <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; margin-top:0.1rem;">${escapeHtml(item.type || 'login')}</div>
         </div>`;
         
         html += await generateItemPreviewHtml(item, { isShared: true });

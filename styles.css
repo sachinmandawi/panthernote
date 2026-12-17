@@ -4619,10 +4619,98 @@ html, body {
 }
 
 .audit-item-info {
-  flex: 1 1 180px;
+  flex: 1 1 220px;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
   word-break: normal;
   overflow-wrap: anywhere;
+}
+
+.audit-account-sub {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.audit-badges-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.badge-pill.audit-pill-outdated,
+.badge-pill.audit-pill-weak,
+.badge-pill.audit-pill-reused {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.25rem 0.68rem;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.badge-pill.audit-pill-outdated {
+  background: #fbbf24;
+  color: #000000;
+}
+
+.badge-pill.audit-pill-weak {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.badge-pill.audit-pill-reused {
+  background: #a855f7;
+  color: #ffffff;
+}
+
+.brand-svg-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.item-favicon .brand-svg-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.preview-icon-box .brand-svg-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.btn-icon-tile .brand-svg-icon,
+.icon-picker-btn .brand-svg-icon,
+.backlink-icon .brand-svg-icon,
+.mention-suggestion-icon .brand-svg-icon {
+  width: 19px;
+  height: 19px;
+}
+
+.mention-pill .brand-svg-icon,
+.linked-item-chip .brand-svg-icon,
+.inline-cat-icon-preview .brand-svg-icon,
+.bulk-move-item .brand-svg-icon,
+.nav-item .brand-svg-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.brand-domain-favicon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
 }
 
 .switch-github-overlay {
