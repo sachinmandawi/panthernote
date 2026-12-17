@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612171845">
+  <link rel="stylesheet" href="styles.css?v=202612172115">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -802,9 +802,14 @@
 
         <section id="view-authenticator" class="view-section">
           <div class="section-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
-            <div>
-              <h2>Live 2FA Authenticator</h2>
-              <p class="sub-text">Google Authenticator replacement. Real-time 30-second 6-digit TOTP codes for all your accounts.</p>
+            <div class="section-header-main">
+              <button type="button" id="btn-auth-back" class="btn-icon preview-back-btn view-back-btn" title="Go Back">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <div>
+                <h2>Live 2FA Authenticator</h2>
+                <p class="sub-text">Google Authenticator replacement. Real-time 30-second 6-digit TOTP codes for all your accounts.</p>
+              </div>
             </div>
             <button id="btn-add-2fa" class="btn btn-primary">
               <i class="fa-solid fa-plus"></i> Add 2FA Key
@@ -819,8 +824,15 @@
         <!-- PASSWORD GENERATOR VIEW -->
         <section id="view-generator" class="view-section">
           <div class="section-header">
-            <h2>Password Generator</h2>
-            <p class="sub-text">Create ultra-secure, cryptographically strong passwords locally using Web Crypto API.</p>
+            <div class="section-header-main">
+              <button type="button" id="btn-gen-back" class="btn-icon preview-back-btn view-back-btn" title="Go Back">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <div>
+                <h2>Password Generator</h2>
+                <p class="sub-text">Create ultra-secure, cryptographically strong passwords locally using Web Crypto API.</p>
+              </div>
+            </div>
           </div>
 
           <div class="generator-container glass-panel">
@@ -915,8 +927,15 @@
         <!-- SECURITY AUDIT VIEW -->
         <section id="view-security" class="view-section">
           <div class="section-header">
-            <h2>Vault Health Audit</h2>
-            <p class="sub-text">Security analysis of your stored credentials for weak, reused, or exposed patterns.</p>
+            <div class="section-header-main">
+              <button type="button" id="btn-sec-back" class="btn-icon preview-back-btn view-back-btn" title="Go Back">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <div>
+                <h2>Vault Health Audit</h2>
+                <p class="sub-text">Security analysis of your stored credentials for weak, reused, or exposed patterns.</p>
+              </div>
+            </div>
           </div>
 
           <div id="security-audit-container">
@@ -927,156 +946,287 @@
         <!-- SETTINGS & BACKUP VIEW -->
         <section id="view-settings" class="view-section">
           <div class="section-header">
-            <h2>Settings & Data Security</h2>
-            <p class="sub-text">Manage vault encryption, auto-lock preferences, backup exports, and imports.</p>
+            <div class="section-header-main">
+              <button type="button" id="btn-settings-back" class="btn-icon preview-back-btn view-back-btn" title="Go Back">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <div>
+                <h2 id="settings-view-title">Settings & Data Security</h2>
+                <p id="settings-view-subtitle" class="sub-text">Select a category below to configure cloud sync, audit policy, backups, or vault purge tools.</p>
+              </div>
+            </div>
           </div>
 
-          <div class="settings-grid">
-
-            <!-- GITHUB CLOUD SYNC & BACKUP CARD -->
-            <div class="setting-card setting-card-wide glass-panel" style="border-color: rgba(139, 92, 246, 0.35); background: rgba(139, 92, 246, 0.03);">
-              <div class="gh-sync-header">
-                <div style="display:flex; align-items:center; gap:0.85rem; min-width:0;">
-                  <div style="width:46px; height:46px; border-radius:12px; background:rgba(139,92,246,0.15); border:1px solid rgba(139,92,246,0.3); display:flex; align-items:center; justify-content:center; color:var(--accent-purple); font-size:1.4rem; flex-shrink:0;">
-                    <i class="fa-brands fa-github"></i>
-                  </div>
-                  <div style="min-width:0;">
-                    <h3 style="margin:0 0 0.2rem 0; font-size:1.15rem; color:#ffffff;">GitHub Cloud Backup & Sync</h3>
-                    <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">Optional cloud backup to your private repository (<code>panthernote-db</code>).</p>
-                  </div>
+          <!-- VERTICAL SETTINGS CATEGORY MENU (Clean Top-to-Bottom) -->
+          <div id="settings-category-menu" class="settings-vertical-menu" role="list" aria-label="Settings Categories">
+            <button type="button" class="settings-menu-item glass-panel" data-subcat="cloud" role="listitem">
+              <div class="settings-menu-item-left">
+                <div class="settings-menu-icon settings-icon-purple">
+                  <i class="fa-brands fa-github"></i>
                 </div>
-
-                <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
-                  <span id="db-status-dot" class="status-dot" style="width:10px; height:10px; background:#64748b;"></span>
-                  <span id="db-status-badge" class="badge-pill" style="background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;">
-                    <i class="fa-solid fa-hard-drive"></i> LOCAL STORAGE ONLY
-                  </span>
+                <div class="settings-menu-info">
+                  <strong>Cloud Sync</strong>
+                  <span>GitHub cloud backup & sync (<code>panthernote-db</code>)</span>
                 </div>
               </div>
+              <div class="settings-menu-item-right">
+                <span id="settings-menu-cloud-status" class="badge-pill settings-menu-badge">Local Only</span>
+                <i class="fa-solid fa-chevron-right settings-menu-chevron"></i>
+              </div>
+            </button>
 
-              <!-- CONNECTED STATE VIEW -->
-              <div id="gh-sync-connected-panel" class="hidden" style="margin-top:1.15rem; padding-top:0.85rem; border-top:1px solid rgba(255,255,255,0.08);">
-                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.65rem; font-size:0.85rem; color:#94a3b8; margin-bottom:1rem;">
-                  <span>Account: <strong id="db-account-username" style="color:#f8fafc;">@sachinmandawi</strong></span>
-                  <span>Database Repo: <strong id="db-repo-name" style="color:#a78bfa;">panthernote-db</strong> (vault.json)</span>
-                  <span id="db-last-sync-time">Last Synced: <strong style="color:#f8fafc;">Just Now</strong></span>
+            <button type="button" class="settings-menu-item glass-panel" data-subcat="security" role="listitem">
+              <div class="settings-menu-item-left">
+                <div class="settings-menu-icon settings-icon-amber">
+                  <i class="fa-solid fa-shield-halved"></i>
                 </div>
-                <div class="gh-sync-actions">
-                  <button type="button" id="btn-manual-sync" class="btn btn-outline gh-sync-btn" style="border-color: rgba(16,185,129,0.4); color: #10b981;">
-                    <i class="fa-solid fa-rotate"></i> Sync Now 🔄
-                  </button>
-                  <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" class="btn btn-outline gh-sync-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
-                    <span>View Private Repo</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;"></i>
-                  </a>
-                  <button type="button" id="btn-disconnect-gh" class="btn btn-outline text-danger-hover gh-sync-btn" style="border-color: rgba(239,68,68,0.4); color: #ef4444;">
-                    <i class="fa-solid fa-link-slash"></i> Disconnect / Switch
-                  </button>
+                <div class="settings-menu-info">
+                  <strong>Security & Audit</strong>
+                  <span>Password outdated alert threshold & audit policy</span>
                 </div>
               </div>
+              <div class="settings-menu-item-right">
+                <span id="settings-menu-security-status" class="badge-pill outdated-active-badge">30 Days (Default)</span>
+                <i class="fa-solid fa-chevron-right settings-menu-chevron"></i>
+              </div>
+            </button>
 
-              <!-- DISCONNECTED / TOKEN INPUT FORM -->
-              <div id="gh-sync-token-panel" style="margin-top:1.15rem; padding-top:1rem; border-top:1px solid rgba(255,255,255,0.08);">
-                <label style="display:block; font-size:0.85rem; color:var(--text-light); margin-bottom:0.5rem; font-weight:600;">
-                  <i class="fa-solid fa-key" style="color:var(--accent-purple); margin-right:0.35rem;"></i> Connect with Personal Access Token (PAT)
-                </label>
-                <div class="gh-token-row">
-                  <div class="gh-token-input-wrap">
-                    <input type="password" id="input-gh-token" class="form-input gh-token-input" placeholder="Paste GitHub Token (ghp_... or github_pat_...)" autocomplete="off">
-                    <button type="button" id="btn-toggle-token-vis" class="btn-icon gh-token-vis-btn" title="Show/Hide Token">
-                      <i class="fa-regular fa-eye"></i>
+            <button type="button" class="settings-menu-item glass-panel" data-subcat="backup" role="listitem">
+              <div class="settings-menu-item-left">
+                <div class="settings-menu-icon settings-icon-cyan">
+                  <i class="fa-solid fa-box-archive"></i>
+                </div>
+                <div class="settings-menu-info">
+                  <strong>Backup & Restore</strong>
+                  <span>Export JSON/CSV backups or restore vault from file</span>
+                </div>
+              </div>
+              <div class="settings-menu-item-right">
+                <i class="fa-solid fa-chevron-right settings-menu-chevron"></i>
+              </div>
+            </button>
+
+            <button type="button" class="settings-menu-item settings-menu-item-danger glass-panel" data-subcat="danger" role="listitem">
+              <div class="settings-menu-item-left">
+                <div class="settings-menu-icon settings-icon-red">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="settings-menu-info">
+                  <strong>Danger Zone</strong>
+                  <span>Delete local device vault, GitHub backup, or full purge</span>
+                </div>
+              </div>
+              <div class="settings-menu-item-right">
+                <i class="fa-solid fa-chevron-right settings-menu-chevron"></i>
+              </div>
+            </button>
+          </div>
+
+          <div id="settings-sections-wrap" class="settings-subgroups-stack hidden">
+
+            <!-- SUB-CATEGORY: CLOUD SYNC -->
+            <div class="settings-subgroup" data-subcat="cloud">
+              <div class="settings-grid">
+                <!-- GITHUB CLOUD SYNC & BACKUP CARD -->
+                <div class="setting-card setting-card-wide glass-panel" style="border-color: rgba(139, 92, 246, 0.35); background: rgba(139, 92, 246, 0.03);">
+                  <div class="gh-sync-header">
+                    <div style="display:flex; align-items:center; gap:0.85rem; min-width:0;">
+                      <div style="width:46px; height:46px; border-radius:12px; background:rgba(139,92,246,0.15); border:1px solid rgba(139,92,246,0.3); display:flex; align-items:center; justify-content:center; color:var(--accent-purple); font-size:1.4rem; flex-shrink:0;">
+                        <i class="fa-brands fa-github"></i>
+                      </div>
+                      <div style="min-width:0;">
+                        <h3 style="margin:0 0 0.2rem 0; font-size:1.15rem; color:#ffffff;">GitHub Cloud Backup & Sync</h3>
+                        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">Optional cloud backup to your private repository (<code>panthernote-db</code>).</p>
+                      </div>
+                    </div>
+
+                    <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                      <span id="db-status-dot" class="status-dot" style="width:10px; height:10px; background:#64748b;"></span>
+                      <span id="db-status-badge" class="badge-pill" style="background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;">
+                        <i class="fa-solid fa-hard-drive"></i> LOCAL STORAGE ONLY
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- CONNECTED STATE VIEW -->
+                  <div id="gh-sync-connected-panel" class="hidden" style="margin-top:1.15rem; padding-top:0.85rem; border-top:1px solid rgba(255,255,255,0.08);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.65rem; font-size:0.85rem; color:#94a3b8; margin-bottom:1rem;">
+                      <span>Account: <strong id="db-account-username" style="color:#f8fafc;">@sachinmandawi</strong></span>
+                      <span>Database Repo: <strong id="db-repo-name" style="color:#a78bfa;">panthernote-db</strong> (vault.json)</span>
+                      <span id="db-last-sync-time">Last Synced: <strong style="color:#f8fafc;">Just Now</strong></span>
+                    </div>
+                    <div class="gh-sync-actions">
+                      <button type="button" id="btn-manual-sync" class="btn btn-outline gh-sync-btn" style="border-color: rgba(16,185,129,0.4); color: #10b981;">
+                        <i class="fa-solid fa-rotate"></i> Sync Now 🔄
+                      </button>
+                      <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" class="btn btn-outline gh-sync-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
+                        <span>View Private Repo</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;"></i>
+                      </a>
+                      <button type="button" id="btn-disconnect-gh" class="btn btn-outline text-danger-hover gh-sync-btn" style="border-color: rgba(239,68,68,0.4); color: #ef4444;">
+                        <i class="fa-solid fa-link-slash"></i> Disconnect / Switch
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- DISCONNECTED / TOKEN INPUT FORM -->
+                  <div id="gh-sync-token-panel" style="margin-top:1.15rem; padding-top:1rem; border-top:1px solid rgba(255,255,255,0.08);">
+                    <label style="display:block; font-size:0.85rem; color:var(--text-light); margin-bottom:0.5rem; font-weight:600;">
+                      <i class="fa-solid fa-key" style="color:var(--accent-purple); margin-right:0.35rem;"></i> Connect with Personal Access Token (PAT)
+                    </label>
+                    <div class="gh-token-row">
+                      <div class="gh-token-input-wrap">
+                        <input type="password" id="input-gh-token" class="form-input gh-token-input" placeholder="Paste GitHub Token (ghp_... or github_pat_...)" autocomplete="off">
+                        <button type="button" id="btn-toggle-token-vis" class="btn-icon gh-token-vis-btn" title="Show/Hide Token">
+                          <i class="fa-regular fa-eye"></i>
+                        </button>
+                      </div>
+                      <button type="button" id="btn-connect-gh-token" class="btn btn-primary glow-btn gh-connect-btn">
+                        <i class="fa-solid fa-plug"></i> Connect & Sync
+                      </button>
+                    </div>
+                    <div style="margin-top:0.65rem; font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
+                      <span>Tokens are stored strictly on your local device.</span>
+                      <a href="https://github.com/settings/tokens/new?description=PantherNote+Vault+Sync&scopes=repo" target="_blank" style="color:var(--accent-purple); text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
+                        <span>Generate GitHub Token with 'repo' scope</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-CATEGORY: SECURITY & AUDIT -->
+            <div class="settings-subgroup hidden" data-subcat="security">
+              <div class="settings-grid">
+                <!-- PASSWORD OUTDATED THRESHOLD SETTING CARD -->
+                <div class="setting-card setting-card-wide glass-panel" id="card-setting-outdated">
+                  <div class="outdated-setting-header">
+                    <div class="outdated-setting-title-wrap">
+                      <div class="outdated-setting-icon">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                      </div>
+                      <div>
+                        <h3 style="margin:0 0 0.2rem 0;">Password Outdated Alert Threshold</h3>
+                        <p id="outdated-days-hint" class="outdated-hint-text" style="margin:0;">Login passwords unchanged for 30+ days are flagged as Outdated in Health Audit (Default: 30 days).</p>
+                      </div>
+                    </div>
+                    <div class="outdated-header-actions">
+                      <span id="outdated-days-badge" class="badge-pill outdated-active-badge">Active: 30 Days (Default)</span>
+                      <button type="button" id="btn-settings-open-audit" class="btn btn-outline btn-sm outdated-audit-shortcut">
+                        <span>View Health Audit</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="outdated-controls-row">
+                    <div class="outdated-presets-row" role="group" aria-label="Outdated password day presets">
+                      <button type="button" class="outdated-preset-btn active" data-days="30">30 Days</button>
+                      <button type="button" class="outdated-preset-btn" data-days="60">60 Days</button>
+                      <button type="button" class="outdated-preset-btn" data-days="90">90 Days</button>
+                      <button type="button" class="outdated-preset-btn" data-days="180">180 Days</button>
+                      <button type="button" class="outdated-preset-btn" data-days="365">365 Days</button>
+                      <button type="button" class="outdated-preset-btn" data-days="0">Never</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-CATEGORY: BACKUP & RESTORE -->
+            <div class="settings-subgroup hidden" data-subcat="backup">
+              <div class="settings-grid">
+                <div class="setting-card glass-panel">
+                  <h3><i class="fa-solid fa-file-export"></i> Backup & Export</h3>
+                  <p>Export a complete backup file (.json) or CSV spreadsheet of your vault items.</p>
+                  <div class="button-group mt-4">
+                    <button id="btn-export-encrypted" class="btn btn-secondary">
+                      <i class="fa-solid fa-file-code"></i> Export Backup (.json)
+                    </button>
+                    <button id="btn-export-csv" class="btn btn-outline">
+                      <i class="fa-solid fa-file-csv"></i> Export CSV Spreadsheet
                     </button>
                   </div>
-                  <button type="button" id="btn-connect-gh-token" class="btn btn-primary glow-btn gh-connect-btn">
-                    <i class="fa-solid fa-plug"></i> Connect & Sync
-                  </button>
                 </div>
-                <div style="margin-top:0.65rem; font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
-                  <span>Tokens are stored strictly on your local device.</span>
-                  <a href="https://github.com/settings/tokens/new?description=PantherNote+Vault+Sync&scopes=repo" target="_blank" style="color:var(--accent-purple); text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
-                    <span>Generate GitHub Token with 'repo' scope</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i>
-                  </a>
+
+                <div class="setting-card glass-panel">
+                  <h3><i class="fa-solid fa-file-import"></i> Restore & Import</h3>
+                  <p>Import vault items from a PantherNote backup file (.json) or CSV file with zero passwords required.</p>
+                  <div class="form-group mt-4">
+                    <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
+                    <button id="btn-trigger-import" class="btn btn-primary">
+                      <i class="fa-solid fa-upload"></i> Choose File to Import
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
+            <!-- SUB-CATEGORY: DANGER ZONE -->
+            <div class="settings-subgroup hidden" data-subcat="danger">
+              <div class="settings-grid">
+                <!-- DANGER ZONE CARD WITH 3 PURGE OPTIONS -->
+                <div class="setting-card setting-card-wide glass-panel border-danger" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.03);">
+                  <h3><i class="fa-solid fa-triangle-exclamation text-danger"></i> Danger Zone & Vault Purge</h3>
+                  <p class="sub-text text-danger mb-3"><strong>CAUTION:</strong> Select the purge target and type <strong style="color: #ef4444;">DELETE</strong> to permanently erase vault data.</p>
+                  
+                  <!-- 3 PURGE OPTIONS -->
+                  <div class="danger-options-grid">
+                    
+                    <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.2s;">
+                      <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="radio" name="danger-purge-target" value="local" checked style="accent-color: #ef4444;">
+                        <strong style="color: #ffffff; font-size: 0.9rem;"><i class="fa-solid fa-hard-drive"></i> Delete Local Only</strong>
+                      </div>
+                      <span style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.3;">Wipes all passwords, cards, and notes from this device. Cloud backup remains intact.</span>
+                    </label>
 
+                    <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.2s;">
+                      <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="radio" name="danger-purge-target" value="github" style="accent-color: #ef4444;">
+                        <strong style="color: #ffffff; font-size: 0.9rem;"><i class="fa-brands fa-github"></i> Delete GitHub Only</strong>
+                      </div>
+                      <span style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.3;">Erases <code>vault.json</code> in your private repo (<code>panthernote-db</code>). Local data is kept.</span>
+                    </label>
 
-            <div class="setting-card glass-panel">
-              <h3><i class="fa-solid fa-file-export"></i> Backup & Export</h3>
-              <p>Export a complete backup file (.json) or CSV spreadsheet of your vault items.</p>
-              <div class="button-group mt-4">
-                <button id="btn-export-encrypted" class="btn btn-secondary">
-                  <i class="fa-solid fa-file-code"></i> Export Backup (.json)
-                </button>
-                <button id="btn-export-csv" class="btn btn-outline">
-                  <i class="fa-solid fa-file-csv"></i> Export CSV Spreadsheet
-                </button>
-              </div>
-            </div>
+                    <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(239,68,68,0.3); background: rgba(239,68,68,0.05); cursor: pointer; transition: all 0.2s;">
+                      <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="radio" name="danger-purge-target" value="both" style="accent-color: #ef4444;">
+                        <strong style="color: #ef4444; font-size: 0.9rem;"><i class="fa-solid fa-fire"></i> Full Purge (Both)</strong>
+                      </div>
+                      <span style="font-size: 0.75rem; color: #fca5a5; line-height: 1.3;">Permanently deletes vault data from BOTH local device and private GitHub repository.</span>
+                    </label>
 
-            <div class="setting-card glass-panel">
-              <h3><i class="fa-solid fa-file-import"></i> Restore & Import</h3>
-              <p>Import vault items from a PantherNote backup file (.json) or CSV file with zero passwords required.</p>
-              <div class="form-group mt-4">
-                <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
-                <button id="btn-trigger-import" class="btn btn-primary">
-                  <i class="fa-solid fa-upload"></i> Choose File to Import
-                </button>
-              </div>
-            </div>
-
-                        <!-- DANGER ZONE CARD WITH 3 PURGE OPTIONS -->
-            <div class="setting-card setting-card-wide glass-panel border-danger" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.03);">
-              <h3><i class="fa-solid fa-triangle-exclamation text-danger"></i> Danger Zone & Vault Purge</h3>
-              <p class="sub-text text-danger mb-3"><strong>CAUTION:</strong> Select the purge target and type <strong style="color: #ef4444;">DELETE</strong> to permanently erase vault data.</p>
-              
-              <!-- 3 PURGE OPTIONS -->
-              <div class="danger-options-grid">
-                
-                <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.2s;">
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <input type="radio" name="danger-purge-target" value="local" checked style="accent-color: #ef4444;">
-                    <strong style="color: #ffffff; font-size: 0.9rem;"><i class="fa-solid fa-hard-drive"></i> Delete Local Only</strong>
                   </div>
-                  <span style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.3;">Wipes all passwords, cards, and notes from this device. Cloud backup remains intact.</span>
-                </label>
 
-                <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.2s;">
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <input type="radio" name="danger-purge-target" value="github" style="accent-color: #ef4444;">
-                    <strong style="color: #ffffff; font-size: 0.9rem;"><i class="fa-brands fa-github"></i> Delete GitHub Only</strong>
+                  <!-- CONFIRM INPUT & EXECUTE BUTTON -->
+                  <div class="danger-confirm-row">
+                    <div class="danger-input-wrap">
+                      <input type="text" id="danger-wipe-confirm-input" class="form-input" placeholder="Type DELETE to confirm..." autocomplete="off" style="width: 100%; border-color: rgba(239,68,68,0.4);">
+                    </div>
+                    <button id="btn-danger-wipe" class="btn btn-danger danger-wipe-btn" disabled style="transition: all 0.2s;">
+                      <i class="fa-solid fa-trash-can"></i> Execute Selected Purge
+                    </button>
                   </div>
-                  <span style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.3;">Erases <code>vault.json</code> in your private repo (<code>panthernote-db</code>). Local data is kept.</span>
-                </label>
-
-                <label class="danger-option-label" style="display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem; border-radius: 10px; border: 1px solid rgba(239,68,68,0.3); background: rgba(239,68,68,0.05); cursor: pointer; transition: all 0.2s;">
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <input type="radio" name="danger-purge-target" value="both" style="accent-color: #ef4444;">
-                    <strong style="color: #ef4444; font-size: 0.9rem;"><i class="fa-solid fa-fire"></i> Full Purge (Both)</strong>
-                  </div>
-                  <span style="font-size: 0.75rem; color: #fca5a5; line-height: 1.3;">Permanently deletes vault data from BOTH local device and private GitHub repository.</span>
-                </label>
-
-              </div>
-
-              <!-- CONFIRM INPUT & EXECUTE BUTTON -->
-              <div class="danger-confirm-row">
-                <div class="danger-input-wrap">
-                  <input type="text" id="danger-wipe-confirm-input" class="form-input" placeholder="Type DELETE to confirm..." autocomplete="off" style="width: 100%; border-color: rgba(239,68,68,0.4);">
                 </div>
-                <button id="btn-danger-wipe" class="btn btn-danger danger-wipe-btn" disabled style="transition: all 0.2s;">
-                  <i class="fa-solid fa-trash-can"></i> Execute Selected Purge
-                </button>
               </div>
             </div>
+
           </div>
         </section>
 
         <!-- DEVELOPER SUPPORT & FEEDBACK VIEW -->
         <section id="view-developer" class="view-section">
           <div class="section-header">
-            <h2>Developer Support & Feedback</h2>
-            <p class="sub-text">Made with ❤️ by Sachin Mandavi. Have questions, feature requests, or feedback? Reach out directly!</p>
+            <div class="section-header-main">
+              <button type="button" id="btn-dev-back" class="btn-icon preview-back-btn view-back-btn" title="Go Back">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <div>
+                <h2>Developer Support & Feedback</h2>
+                <p class="sub-text">Made with ❤️ by Sachin Mandavi. Have questions, feature requests, or feedback? Reach out directly!</p>
+              </div>
+            </div>
           </div>
 
           <div style="max-width: 800px;">
@@ -1211,6 +1361,26 @@
   <!-- FLOATING @MENTION AUTOCOMPLETE POPOVER -->
   <div id="mention-autocomplete-popover" class="mention-autocomplete-popover hidden" role="listbox" aria-label="Mention vault item"></div>
 
+  <!-- FLOATING QUICK LABEL POPOVER (NOTION MULTI-SELECT TAGS + COLOR PICKER) -->
+  <div id="quick-label-popover" class="quick-label-popover hidden" role="dialog" aria-label="Manage item labels">
+    <div class="quick-label-header">
+      <div class="quick-label-title-wrap">
+        <i class="fa-solid fa-tags" style="color:var(--accent-purple);"></i>
+        <span id="quick-label-item-title">Manage Labels</span>
+      </div>
+      <button type="button" id="btn-close-quick-label" class="btn-icon" title="Close" style="width:24px; height:24px; font-size:0.78rem;">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="quick-label-search-row">
+      <input type="text" id="quick-label-search" class="form-input quick-label-input" placeholder="Search or create #label..." autocomplete="off">
+    </div>
+    <div id="quick-label-list" class="quick-label-list"></div>
+    <div class="quick-label-footer">
+      <span>Click label to toggle · Dot to pick color</span>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1218,7 +1388,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612171845"></script>
+  <script src="app.js?v=202612172115"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">

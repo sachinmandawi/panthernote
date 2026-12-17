@@ -405,6 +405,13 @@
     sortBy: 'custom',
     autoLockTimer: null,
     autoLockMinutes: 0,
+    outdatedPasswordDays: 30,
+    outdatedDaysUpdatedAt: 0,
+    tagColors: {},
+    tagColorsUpdatedAt: 0,
+    navHistory: [],
+    activeSettingsSubcat: 'menu',
+    _ignoreNextPopState: 0,
     fileSha: null,
     saltBase64: null,
     verifierObj: null,
@@ -1010,6 +1017,8 @@
     }
     if (!Array.isArray(copy.customFields)) copy.customFields = [];
     if (!Array.isArray(copy.linkedIds)) copy.linkedIds = [];
+    if (!Array.isArray(copy.passwordHistory)) copy.passwordHistory = [];
+    if (!Array.isArray(copy.editHistory)) copy.editHistory = [];
     return copy;
   }
 
@@ -1203,6 +1212,28 @@
         let ordersToPush = localOrders;
         let shouldPush = true;
 
+        const remoteSettings = (remote.data.settings && typeof remote.data.settings === 'object') ? remote.data.settings : null;
+        if (remoteSettings && remoteSettings.outdatedPasswordDays !== undefined) {
+          const remoteSetTs = getTimeVal(remoteSettings.updatedAt);
+          if (localItems.length === 0 || remoteSetTs > (state.outdatedDaysUpdatedAt || 0)) {
+            await applyOutdatedPasswordSetting(remoteSettings.outdatedPasswordDays, {
+              notify: false,
+              sync: false,
+              refreshUI: false,
+              updatedAt: remoteSetTs || Date.now()
+            });
+          }
+        }
+        if (remoteSettings && remoteSettings.tagColors && typeof remoteSettings.tagColors === 'object') {
+          const remoteTagColorsTs = getTimeVal(remoteSettings.tagColorsUpdatedAt);
+          if (Object.keys(state.tagColors || {}).length === 0 || remoteTagColorsTs > (state.tagColorsUpdatedAt || 0)) {
+            state.tagColors = normalizeTagColorsMap(remoteSettings.tagColors);
+            state.tagColorsUpdatedAt = remoteTagColorsTs || Date.now();
+            localStorage.setItem('cipher_tag_colors', JSON.stringify(state.tagColors));
+            localStorage.setItem('cipher_tag_colors_updated_at', String(state.tagColorsUpdatedAt));
+          }
+        }
+
         if (mode === 'merge' && remote.exists && remote.data && Array.isArray(remote.data.items)) {
           if (localItems.length === 0 && localCats.length === 0) {
             state.vaultItems = remote.data.items.map(normalizeSyncItem);
@@ -1239,7 +1270,16 @@
             if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
           }
 
-          shouldPush = merged.hasRemoteDiff;
+          const remoteDays = remoteSettings && remoteSettings.outdatedPasswordDays !== undefined
+            ? normalizeOutdatedDays(remoteSettings.outdatedPasswordDays)
+            : null;
+          const remoteTagColorsJson = remoteSettings && remoteSettings.tagColors
+            ? JSON.stringify(normalizeTagColorsMap(remoteSettings.tagColors))
+            : '{}';
+          const localTagColorsJson = JSON.stringify(normalizeTagColorsMap(state.tagColors || {}));
+          const settingsDiffer = ((state.outdatedDaysUpdatedAt || 0) > 0 && remoteDays !== getOutdatedPasswordDays()) ||
+            ((state.tagColorsUpdatedAt || 0) > 0 && remoteTagColorsJson !== localTagColorsJson);
+          shouldPush = merged.hasRemoteDiff || settingsDiffer;
         }
 
         if (!shouldPush) {
@@ -1255,7 +1295,13 @@
           updatedAt: Date.now(),
           items: itemsToPush,
           categories: catsToPush,
-          customOrders: ordersToPush
+          customOrders: ordersToPush,
+          settings: {
+            outdatedPasswordDays: getOutdatedPasswordDays(),
+            updatedAt: state.outdatedDaysUpdatedAt || 0,
+            tagColors: normalizeTagColorsMap(state.tagColors || {}),
+            tagColorsUpdatedAt: state.tagColorsUpdatedAt || 0
+          }
         };
 
         const contentStr = JSON.stringify(vaultPayload, null, 2);
@@ -1329,6 +1375,8 @@
     const repoLinkEl = document.getElementById('db-repo-link');
     const repoNameEl = document.getElementById('db-repo-name');
 
+    const menuCloudStatus = document.getElementById('settings-menu-cloud-status');
+
     if (token) {
       const displayUser = username || 'github-user';
       if (connectedPanel) connectedPanel.classList.remove('hidden');
@@ -1338,6 +1386,10 @@
         statusBadge.className = 'badge-pill strong';
         statusBadge.style.cssText = 'background:rgba(16,185,129,0.2); color:#10b981; border:1px solid rgba(16,185,129,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;';
         statusBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> SYNCED TO GITHUB';
+      }
+      if (menuCloudStatus) {
+        menuCloudStatus.textContent = username ? `Synced (@${username})` : 'Synced';
+        menuCloudStatus.style.cssText = 'background:rgba(16,185,129,0.18); color:#10b981; border:1px solid rgba(16,185,129,0.35);';
       }
       if (accountUserEl) accountUserEl.textContent = username ? `@${username}` : 'Connected';
       if (repoNameEl) repoNameEl.textContent = `${displayUser}/panthernote-db`;
@@ -1351,6 +1403,10 @@
         statusBadge.className = 'badge-pill';
         statusBadge.style.cssText = 'background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.3); padding:0.4rem 0.85rem; font-size:0.8rem;';
         statusBadge.innerHTML = '<i class="fa-solid fa-hard-drive"></i> LOCAL STORAGE ONLY';
+      }
+      if (menuCloudStatus) {
+        menuCloudStatus.textContent = 'Local Only';
+        menuCloudStatus.style.cssText = '';
       }
     }
   }
@@ -1532,17 +1588,212 @@
     startTOTPTimer();
     
     // Proactive Stale Password Check
-    const staleCount = state.vaultItems.filter(item => {
-      if (item.type !== 'login' || !item.password) return false;
-      const pwdTime = item.passwordUpdatedAt || item.updatedAt || item.createdAt || Date.now();
-      return ((Date.now() - pwdTime) / (1000 * 60 * 60 * 24)) >= 30;
-    }).length;
+    const staleThreshold = getOutdatedPasswordDays();
+    const staleCount = staleThreshold > 0 ? state.vaultItems.filter(item => !item.deleted && !item.archived && isItemPasswordOutdated(item)).length : 0;
 
     if (staleCount > 0) {
       setTimeout(() => {
-        showToast(`Security Alert: ${staleCount} password(s) are outdated (> 30 days). Check Health Audit!`, 'error');
+        showToast(`Security Alert: ${staleCount} password(s) are outdated (> ${staleThreshold} days). Check Health Audit!`, 'error');
       }, 1500);
     }
+  }
+
+  const DEFAULT_OUTDATED_PASSWORD_DAYS = 30;
+  const OUTDATED_DAY_PRESETS = [30, 60, 90, 180, 365, 0];
+
+  function normalizeOutdatedDays(val) {
+    if (val === null || val === undefined || val === '') return DEFAULT_OUTDATED_PASSWORD_DAYS;
+    const n = parseInt(val, 10);
+    if (!Number.isFinite(n) || !OUTDATED_DAY_PRESETS.includes(n)) return DEFAULT_OUTDATED_PASSWORD_DAYS;
+    return n;
+  }
+
+  function getOutdatedPasswordDays() {
+    return normalizeOutdatedDays(state.outdatedPasswordDays);
+  }
+
+  function isItemPasswordOutdated(item) {
+    if (!item || item.type !== 'login' || !item.password || !item.password.trim()) return false;
+    const thresholdDays = getOutdatedPasswordDays();
+    if (thresholdDays === 0) return false;
+    const pwdTime = item.passwordUpdatedAt || item.updatedAt || item.createdAt || Date.now();
+    const daysOld = (Date.now() - pwdTime) / (1000 * 60 * 60 * 24);
+    return daysOld >= thresholdDays;
+  }
+
+  function updateOutdatedDaysUI() {
+    const days = getOutdatedPasswordDays();
+    const badge = document.getElementById('outdated-days-badge');
+    const menuBadge = document.getElementById('settings-menu-security-status');
+    const hint = document.getElementById('outdated-days-hint');
+    const presetButtons = document.querySelectorAll('.outdated-preset-btn');
+
+    presetButtons.forEach(btn => {
+      const btnDays = parseInt(btn.dataset.days, 10);
+      btn.classList.toggle('active', btnDays === days);
+    });
+
+    const labelText = days === 0
+      ? 'Never (Disabled)'
+      : (days === DEFAULT_OUTDATED_PASSWORD_DAYS ? '30 Days (Default)' : `${days} Days`);
+
+    if (badge) badge.textContent = `Active: ${labelText}`;
+    if (menuBadge) menuBadge.textContent = labelText;
+
+    if (hint) {
+      if (days === 0) {
+        hint.textContent = 'Outdated password alerts are disabled. Health Audit still checks weak and reused passwords.';
+      } else {
+        hint.textContent = `Login passwords unchanged for ${days}+ days are flagged as Outdated in Health Audit (Default: 30 days).`;
+      }
+    }
+  }
+
+  async function applyOutdatedPasswordSetting(newDays, options = {}) {
+    const {
+      persist = true,
+      notify = true,
+      sync = true,
+      refreshUI = true,
+      updatedAt = Date.now()
+    } = options;
+
+    const cleanDays = normalizeOutdatedDays(newDays);
+    state.outdatedPasswordDays = cleanDays;
+    state.outdatedDaysUpdatedAt = updatedAt;
+
+    if (persist) {
+      localStorage.setItem('cipher_outdated_days', String(cleanDays));
+      localStorage.setItem('cipher_outdated_days_updated_at', String(updatedAt));
+    }
+
+    updateOutdatedDaysUI();
+
+    if (refreshUI) {
+      updateCountsAndStats();
+      if (DOM.viewSec && DOM.viewSec.classList.contains('active')) {
+        renderSecurityAudit();
+      }
+    }
+
+    if (notify) {
+      const msg = cleanDays === 0
+        ? 'Outdated password alerts disabled'
+        : `Outdated password threshold set to ${cleanDays} ${cleanDays === 1 ? 'day' : 'days'}`;
+      showToast(msg, 'success');
+    }
+
+    if (sync && localStorage.getItem('cipher_gh_token')) {
+      syncVaultToGitHub(true, { mode: 'merge' });
+    }
+  }
+
+  // --- NOTION COLOR-CODED TAGS SYSTEM ---
+  const NOTION_TAG_COLORS = [
+    { key: 'red', label: 'Red', hex: '#ef4444' },
+    { key: 'orange', label: 'Orange', hex: '#f97316' },
+    { key: 'amber', label: 'Amber', hex: '#f59e0b' },
+    { key: 'green', label: 'Green', hex: '#10b981' },
+    { key: 'teal', label: 'Teal', hex: '#14b8a6' },
+    { key: 'blue', label: 'Blue', hex: '#3b82f6' },
+    { key: 'purple', label: 'Purple', hex: '#a855f7' },
+    { key: 'pink', label: 'Pink', hex: '#ec4899' },
+    { key: 'gray', label: 'Slate', hex: '#94a3b8' }
+  ];
+
+  const DEFAULT_TAG_COLOR_MAP = {
+    gmail: 'red',
+    mail: 'red',
+    apps: 'blue',
+    social: 'purple',
+    microsoft: 'teal',
+    banking: 'green',
+    bank: 'green',
+    finance: 'green',
+    entertainment: 'amber',
+    gaming: 'amber',
+    passwords: 'pink',
+    security: 'pink',
+    wifi: 'orange',
+    network: 'orange',
+    cctv: 'blue',
+    work: 'purple',
+    personal: 'teal'
+  };
+
+  function normalizeTagColorsMap(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    const validKeys = new Set(NOTION_TAG_COLORS.map(c => c.key));
+    Object.keys(raw).forEach(k => {
+      const tag = String(k || '').replace(/^#/, '').trim().toLowerCase();
+      const val = String(raw[k] || '').trim().toLowerCase();
+      if (tag && validKeys.has(val)) out[tag] = val;
+    });
+    return out;
+  }
+
+  function getTagColorKey(tag) {
+    const clean = String(tag || '').replace(/^#/, '').trim().toLowerCase();
+    if (!clean) return 'gray';
+    if (state.tagColors && state.tagColors[clean]) return state.tagColors[clean];
+    if (DEFAULT_TAG_COLOR_MAP[clean]) return DEFAULT_TAG_COLOR_MAP[clean];
+    const autoPalette = ['red', 'orange', 'amber', 'green', 'teal', 'blue', 'purple', 'pink'];
+    let hash = 0;
+    for (let i = 0; i < clean.length; i++) {
+      hash = ((hash << 5) - hash) + clean.charCodeAt(i);
+      hash |= 0;
+    }
+    return autoPalette[Math.abs(hash) % autoPalette.length];
+  }
+
+  function getTagColorHex(tag) {
+    const key = getTagColorKey(tag);
+    const found = NOTION_TAG_COLORS.find(c => c.key === key);
+    return found ? found.hex : '#94a3b8';
+  }
+
+  function getTagBadgeClass(tag, extra = '') {
+    return `tag-badge notion-tag-${getTagColorKey(tag)}${extra ? ' ' + extra : ''}`;
+  }
+
+  function setTagColor(tag, colorKey) {
+    const clean = String(tag || '').replace(/^#/, '').trim().toLowerCase();
+    if (!clean) return;
+    if (!state.tagColors || typeof state.tagColors !== 'object') state.tagColors = {};
+    state.tagColors[clean] = colorKey;
+    state.tagColorsUpdatedAt = Date.now();
+    localStorage.setItem('cipher_tag_colors', JSON.stringify(state.tagColors));
+    localStorage.setItem('cipher_tag_colors_updated_at', String(state.tagColorsUpdatedAt));
+  }
+
+  function getAllVaultTagsSorted() {
+    const tagSet = new Set();
+    (state.vaultItems || []).forEach(i => {
+      if (i && Array.isArray(i.tags)) {
+        i.tags.forEach(t => {
+          const clean = String(t || '').replace(/^#/, '').trim().toLowerCase();
+          if (clean) tagSet.add(clean);
+        });
+      }
+    });
+    return Array.from(tagSet).sort();
+  }
+
+  function formatDateTime(timestamp) {
+    if (!timestamp || isNaN(timestamp)) return 'Recently';
+    const d = new Date(timestamp);
+    return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) +
+      ' · ' +
+      d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function formatRelativeAgeLabel(timestamp) {
+    if (!timestamp || isNaN(timestamp)) return '';
+    const diffDays = Math.floor((Date.now() - Number(timestamp)) / (1000 * 60 * 60 * 24));
+    if (diffDays <= 0) return 'Updated today';
+    if (diffDays === 1) return '1 day ago';
+    return `${diffDays} days ago`;
   }
 
   function lockVault() {
@@ -2213,36 +2464,113 @@
       }
     }
 
-    if (item.passwordHistory && item.passwordHistory.length > 0) {
-      let historyRows = item.passwordHistory.map(hist => {
-        const hId = 'hist_val_' + Math.random().toString(36).substr(2, 6);
-        return `
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.4rem 0; border-bottom:1px solid rgba(255,255,255,0.05);">
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:0.1rem;">${formatDate(hist.date)}</div>
-              <div id="${hId}" style="font-family:var(--font-mono); font-size:0.95rem; color:var(--text-light); word-break:break-all;">••••••••</div>
+    // NOTION PAGE & PASSWORD HISTORY TIMELINE (Collapsible)
+    if (!isShared) {
+      const passRevs = Array.isArray(item.passwordHistory) ? [...item.passwordHistory].reverse() : [];
+      const editRevs = Array.isArray(item.editHistory) ? [...item.editHistory].reverse() : [];
+      const totalRevs = passRevs.length + editRevs.length;
+      const pwdRefTs = item.passwordUpdatedAt || item.updatedAt || item.createdAt;
+      const ageLabel = item.password ? formatRelativeAgeLabel(pwdRefTs) : '';
+      const isCurrentlyOutdated = isItemPasswordOutdated(item);
+
+      let passRevsHtml = '';
+      if (passRevs.length > 0) {
+        passRevsHtml = passRevs.map((hist, revIdx) => {
+          const origIdx = item.passwordHistory.length - 1 - revIdx;
+          const hId = 'hist_val_' + Math.random().toString(36).substr(2, 6);
+          const st = hist.password ? Generator.calculateStrength(hist.password) : null;
+          return `
+            <div class="history-timeline-item">
+              <span class="history-timeline-dot dot-password"></span>
+              <div class="history-event-header">
+                <span class="history-event-title">
+                  <span>Previous Password</span>
+                  ${st ? `<span class="badge-pill ${st.score}" style="font-size:0.65rem; padding:0.1rem 0.42rem;">${escapeHtml(st.text)}</span>` : ''}
+                </span>
+                <span class="history-event-date">${formatDateTime(hist.date)}</span>
+              </div>
+              <div class="history-pass-box">
+                <div class="history-pass-left">
+                  <span id="${hId}" class="history-pass-secret">••••••••••••</span>
+                </div>
+                <div class="history-pass-actions">
+                  <button type="button" class="btn-icon btn-toggle-row-vis" data-target="${hId}" data-real="${escapeHtml(hist.password || '')}" title="Show/Hide Password" style="width:26px; height:26px;">
+                    <i class="fa-regular fa-eye"></i>
+                  </button>
+                  <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(hist.password || '')}" title="Copy Previous Password" style="width:26px; height:26px;">
+                    <i class="fa-regular fa-copy"></i>
+                  </button>
+                  <button type="button" class="btn-restore-hist-pass" data-item-id="${escapeHtml(item.id)}" data-hist-index="${origIdx}" title="Restore as active password">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Restore</span>
+                  </button>
+                </div>
+              </div>
             </div>
-            <div class="preview-actions" style="display:flex; gap:0.25rem; flex-shrink:0;">
-              <button type="button" class="btn-icon btn-toggle-row-vis" data-target="${hId}" data-real="${escapeHtml(hist.password)}" title="Show/Hide" style="background:transparent; border:none; color:var(--text-muted);">
-                <i class="fa-regular fa-eye"></i>
-              </button>
-              <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(hist.password)}" title="Copy" style="background:transparent; border:none; color:var(--text-muted);">
-                <i class="fa-regular fa-copy"></i>
-              </button>
+          `;
+        }).join('');
+      }
+
+      let editRevsHtml = '';
+      if (editRevs.length > 0) {
+        editRevsHtml = editRevs.map(ev => {
+          const isPwd = ev.action && (ev.action.includes('Password'));
+          const dotCls = isPwd ? 'dot-password' : 'dot-edit';
+          const fieldsChips = Array.isArray(ev.fields) && ev.fields.length > 0
+            ? `<div class="history-field-chips">${ev.fields.map(f => `<span class="history-field-chip">${escapeHtml(f)}</span>`).join('')}</div>`
+            : '';
+          return `
+            <div class="history-timeline-item">
+              <span class="history-timeline-dot ${dotCls}"></span>
+              <div class="history-event-header">
+                <span class="history-event-title">${escapeHtml(ev.action || 'Details Updated')}</span>
+                <span class="history-event-date">${formatDateTime(ev.date)}</span>
+              </div>
+              ${fieldsChips}
             </div>
-          </div>
-        `;
-      }).join('');
-      
-      const accordionId = 'hist_acc_' + Math.random().toString(36).substr(2, 6);
+          `;
+        }).join('');
+      }
+
+      const summaryPill = totalRevs > 0
+        ? `${totalRevs} ${totalRevs === 1 ? 'revision' : 'revisions'}`
+        : (ageLabel || 'Timeline');
+
       rowsHtml += `
-        <div class="preview-row" style="margin-top:0.75rem;">
-          <button type="button" onclick="const b = document.getElementById('${accordionId}'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; const i = this.querySelector('i.chevron'); i.style.transform = b.style.display === 'none' ? 'rotate(0deg)' : 'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:0.6rem 0.75rem; border-radius:var(--radius-md); color:var(--text-light); font-size:0.8rem; font-weight:500; cursor:pointer; transition:all 0.2s ease;">
-            <span><i class="fa-solid fa-clock-rotate-left" style="margin-right:0.4rem; color:var(--text-muted);"></i> View Password History (${item.passwordHistory.length})</span>
-            <i class="fa-solid fa-chevron-down chevron" style="color:var(--text-muted); transition:transform 0.2s ease;"></i>
+        <div class="preview-history-card">
+          <button type="button" class="history-accordion-trigger" id="btn-toggle-history-timeline" aria-expanded="false">
+            <span class="history-trigger-left">
+              <i class="fa-solid fa-clock-rotate-left" style="color:var(--accent-purple);"></i>
+              <span>Activity & Password History</span>
+            </span>
+            <span class="history-trigger-meta">
+              <span class="history-count-pill">${escapeHtml(summaryPill)}</span>
+              <i class="fa-solid fa-chevron-down history-chevron"></i>
+            </span>
           </button>
-          <div id="${accordionId}" style="display:none; background:rgba(0,0,0,0.2); border-radius:var(--radius-sm); padding:0 0.5rem; margin-top:0.35rem; border:1px solid rgba(255,255,255,0.02);">
-            ${historyRows}
+          <div class="history-timeline-panel hidden" id="preview-history-timeline-panel">
+            <div class="history-timeline-list">
+              <div class="history-timeline-item">
+                <span class="history-timeline-dot dot-current"></span>
+                <div class="history-event-header">
+                  <span class="history-event-title">
+                    <span>Current Version</span>
+                    ${isCurrentlyOutdated ? '<span class="badge-pill audit-pill-outdated" style="font-size:0.65rem; padding:0.1rem 0.45rem;">Outdated</span>' : ''}
+                  </span>
+                  <span class="history-event-date">${formatDateTime(item.updatedAt || item.createdAt)}</span>
+                </div>
+                ${ageLabel ? `<div style="font-size:0.75rem; color:var(--text-muted);">Active password status: <strong style="color:#e2e8f0;">${escapeHtml(ageLabel)}</strong></div>` : ''}
+              </div>
+              ${passRevsHtml}
+              ${editRevsHtml}
+              <div class="history-timeline-item">
+                <span class="history-timeline-dot dot-created"></span>
+                <div class="history-event-header">
+                  <span class="history-event-title">Item Created</span>
+                  <span class="history-event-date">${formatDateTime(item.createdAt || item.updatedAt)}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       `;
@@ -2316,12 +2644,17 @@
       }
     }
 
-    if (item.tags && item.tags.length > 0) {
-      const tagBadges = item.tags.map(t => `<span class="tag-badge">#${escapeHtml(t)}</span>`).join(' ');
+    if (!isShared || (item.tags && item.tags.length > 0)) {
+      const tagBadges = (item.tags && item.tags.length > 0)
+        ? item.tags.map(t => `<span class="${getTagBadgeClass(t)}">#${escapeHtml(t)}</span>`).join(' ')
+        : '<span style="font-size:0.75rem; color:var(--text-dim);">No labels assigned</span>';
       rowsHtml += `
-        <div style="margin-top:0.35rem;">
-          <span style="font-size:0.75rem; color:#94a3b8; text-transform:uppercase; font-weight:600; display:block; margin-bottom:0.35rem;">Tags</span>
-          <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">${tagBadges}</div>
+        <div style="margin-top:0.45rem;">
+          <span style="font-size:0.75rem; color:#94a3b8; text-transform:uppercase; font-weight:600; display:block; margin-bottom:0.4rem;">Labels</span>
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
+            ${tagBadges}
+            ${!isShared ? `<button type="button" id="btn-preview-quick-label" class="btn-quick-tag-trigger" data-item-id="${escapeHtml(item.id)}" title="Edit Labels"><i class="fa-solid fa-plus"></i><span>Labels</span></button>` : ''}
+          </div>
         </div>
       `;
     }
@@ -2381,6 +2714,35 @@
         }
       });
     });
+
+    // Activity & Password History Timeline toggle + Restore
+    const histToggle = contentEl.querySelector('#btn-toggle-history-timeline');
+    const histPanel = contentEl.querySelector('#preview-history-timeline-panel');
+    if (histToggle && histPanel) {
+      histToggle.addEventListener('click', () => {
+        const willOpen = histPanel.classList.contains('hidden');
+        histPanel.classList.toggle('hidden', !willOpen);
+        histToggle.classList.toggle('open', willOpen);
+        histToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+    }
+
+    contentEl.querySelectorAll('.btn-restore-hist-pass').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const itemId = btn.dataset.itemId;
+        const histIdx = parseInt(btn.dataset.histIndex, 10);
+        await restorePasswordFromHistory(itemId, histIdx);
+      });
+    });
+
+    const btnPreviewLabel = contentEl.querySelector('#btn-preview-quick-label');
+    if (btnPreviewLabel) {
+      btnPreviewLabel.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openQuickLabelPopover(btnPreviewLabel.dataset.itemId, btnPreviewLabel);
+      });
+    }
   }
 
   function getItemCategoryDisplayName(type) {
@@ -2432,9 +2794,11 @@
     navEl.classList.remove('hidden');
 
     navEl.querySelector('[data-crumb-vault]')?.addEventListener('click', () => {
+      pushNavSnapshot();
       state.previewHistory = [];
       state.currentPreviewId = null;
       switchView(DOM.viewVault);
+      renderVault();
     });
 
     navEl.querySelectorAll('[data-crumb-index]').forEach(btn => {
@@ -2442,8 +2806,9 @@
         const idx = parseInt(btn.dataset.crumbIndex, 10);
         const target = state.previewHistory[idx];
         if (!target) return;
+        pushNavSnapshot();
         state.previewHistory = state.previewHistory.slice(0, idx);
-        openPreviewModal(target.id, { fromBack: true });
+        openPreviewModal(target.id, { fromBack: true, skipHistoryPush: true });
       });
     });
   }
@@ -2453,7 +2818,13 @@
     const item = state.vaultItems.find(i => i.id === id);
     if (!item) return;
 
-    if (!opts.pushHistory && !opts.fromBack) {
+    if (!opts.skipHistoryPush) {
+      pushNavSnapshot();
+    }
+
+    if (Array.isArray(opts.restorePreviewHistory)) {
+      state.previewHistory = opts.restorePreviewHistory.map(h => ({ ...h }));
+    } else if (!opts.pushHistory && !opts.fromBack) {
       state.previewHistory = [];
     } else if (opts.pushHistory && state.currentPreviewId && state.currentPreviewId !== item.id) {
       const prevItem = state.vaultItems.find(i => i.id === state.currentPreviewId);
@@ -2511,13 +2882,7 @@
 
     if (backBtn) {
       backBtn.onclick = () => {
-        if (state.previewHistory && state.previewHistory.length > 0) {
-          const prev = state.previewHistory.pop();
-          openPreviewModal(prev.id, { fromBack: true });
-        } else {
-          state.currentPreviewId = null;
-          switchView(DOM.viewVault);
-        }
+        navigateBack();
       };
     }
 
@@ -3157,12 +3522,14 @@
       `;
     }
 
-    let tagsHtml = '';
+    let tagsHtml = `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.3rem; margin-top:0.2rem;">`;
     if (item.tags && item.tags.length > 0) {
-      tagsHtml = `<div style="display:flex; flex-wrap:wrap; gap:0.25rem; margin-top:0.2rem;">` +
-        item.tags.map(t => `<span class="tag-badge ${state.selectedTag === t ? 'active' : ''}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>`).join('') +
-        `</div>`;
+      tagsHtml += item.tags.map(t => `<span class="${getTagBadgeClass(t, state.selectedTag === t ? 'active' : '')}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>`).join('');
     }
+    if (!item.deleted) {
+      tagsHtml += `<button type="button" class="btn-quick-tag-trigger btn-card-add-label" title="Quick Manage Labels"><i class="fa-solid fa-plus"></i><span>Label</span></button>`;
+    }
+    tagsHtml += `</div>`;
 
 
     const isLoginOrCustom = (item.type === 'login' || !['card', 'bank', 'note'].includes(item.type));
@@ -3326,15 +3693,25 @@
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const tag = btn.dataset.tag;
+        pushNavSnapshot();
         state.selectedTag = state.selectedTag === tag ? null : tag;
         if (state.selectedTag) {
           sessionStorage.setItem('cipher_active_tag', state.selectedTag);
         } else {
           sessionStorage.removeItem('cipher_active_tag');
         }
+        setSidebarActiveForState('view-vault');
         renderVault();
       });
     });
+
+    const btnCardAddLabel = card.querySelector('.btn-card-add-label');
+    if (btnCardAddLabel) {
+      btnCardAddLabel.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openQuickLabelPopover(item.id, btnCardAddLabel);
+      });
+    }
 
     const totpCopyBtn = card.querySelector('.btn-copy-totp-card');
     if (totpCopyBtn) {
@@ -3439,7 +3816,9 @@
       btnManageLabels.addEventListener('click', (e) => {
         e.stopPropagation();
         if (menuDropdown) menuDropdown.classList.add('hidden');
-        openManageLabelsModal(item.id);
+        card.classList.remove('dropdown-open');
+        const anchorEl = card.querySelector('.btn-card-add-label') || card.querySelector('.btn-card-menu') || card;
+        openQuickLabelPopover(item.id, anchorEl);
       });
     }
 
@@ -3702,14 +4081,17 @@
       if (tagSet.size === 0) {
         DOM.sidebarTagsContainer.innerHTML = `<span style="font-size:0.75rem; color:var(--text-dim);">No tags created yet</span>`;
       } else {
-        DOM.sidebarTagsContainer.innerHTML = Array.from(tagSet).map(t => `
-          <span class="tag-badge ${state.selectedTag === t ? 'active' : ''}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>
+        DOM.sidebarTagsContainer.innerHTML = Array.from(tagSet).sort().map(t => `
+          <span class="${getTagBadgeClass(t, state.selectedTag === t ? 'active' : '')}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>
         `).join('');
 
         DOM.sidebarTagsContainer.querySelectorAll('.tag-badge').forEach(b => {
           b.addEventListener('click', () => {
             const tag = b.dataset.tag;
-            state.selectedTag = state.selectedTag === tag ? null : tag;
+            const nextTag = state.selectedTag === tag ? null : tag;
+            pushNavSnapshot();
+            state.selectedTag = nextTag;
+            setSidebarActiveForState('view-vault');
             if (typeof switchView === 'function' && DOM.viewVault) switchView(DOM.viewVault);
             if (typeof closeMobileMenu === 'function') closeMobileMenu();
             renderVault();
@@ -3725,12 +4107,7 @@
     all.forEach(item => {
       if (item.password && item.password.trim() !== '') {
         const st = Generator.calculateStrength(item.password);
-        let isStale = false;
-        if (item.type === 'login') {
-          const pwdTime = item.passwordUpdatedAt || item.updatedAt || item.createdAt || Date.now();
-          const daysOld = (Date.now() - pwdTime) / (1000 * 60 * 60 * 24);
-          if (daysOld >= 30) isStale = true;
-        }
+        const isStale = isItemPasswordOutdated(item);
         if (st.score === 'weak' || st.score === 'fair' || isStale) weakCount++;
 
         passMap[item.password] = (passMap[item.password] || 0) + 1;
@@ -4762,9 +5139,12 @@
       btn.addEventListener('click', async (e) => {
         if (e.target.closest('.cat-dropdown-wrapper')) return;
         const catId = btn.dataset.category;
+        pushNavSnapshot();
         state.currentCategory = catId;
         state.selectedTag = null;
+        sessionStorage.setItem('cipher_active_category', catId);
         sessionStorage.removeItem('cipher_active_tag');
+        setSidebarActiveForState('view-vault');
         switchView(DOM.viewVault);
         await renderVault();
         closeMobileMenu();
@@ -5124,8 +5504,11 @@
   }
 
   // --- ITEM CRUD & MODAL ---
-  function openAddModal() {
+  function openAddModal(opts = {}) {
     if (!DOM.viewItemEdit) return;
+    if (!opts.skipHistoryPush) {
+      pushNavSnapshot();
+    }
     populateItemTypeDropdown();
     if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Add New Vault Item';
     if (DOM.itemId) DOM.itemId.value = '';
@@ -5151,9 +5534,12 @@
     switchView(DOM.viewItemEdit);
   }
 
-  function openEditModal(id) {
+  function openEditModal(id, opts = {}) {
     const item = state.vaultItems.find(i => i.id === id);
     if (!item || !DOM.viewItemEdit) return;
+    if (!opts.skipHistoryPush) {
+      pushNavSnapshot();
+    }
     populateItemTypeDropdown();
     if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Edit Vault Item';
     if (DOM.itemId) DOM.itemId.value = item.id;
@@ -5293,13 +5679,15 @@
       updatedAt: Date.now(),
       createdAt: id ? (state.vaultItems.find(i => i.id === id)?.createdAt || Date.now()) : Date.now(),
       passwordUpdatedAt: id ? (state.vaultItems.find(i => i.id === id)?.passwordUpdatedAt || Date.now()) : Date.now(),
-      passwordHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.passwordHistory || [])] : []
+      passwordHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.passwordHistory || [])] : [],
+      editHistory: id ? [...(state.vaultItems.find(i => i.id === id)?.editHistory || [])] : [{ date: Date.now(), action: 'Created', fields: [] }]
     };
 
     if (id) {
       const idx = state.vaultItems.findIndex(i => i.id === id);
       if (idx !== -1) {
         const oldItem = state.vaultItems[idx];
+        const changedFields = detectChangedFields(oldItem, itemData);
         if (oldItem.title && oldItem.title.trim() !== itemData.title) {
           syncRenamedItemMentions(oldItem.title, itemData.title);
         }
@@ -5311,9 +5699,22 @@
               date: Date.now()
             });
           }
-          // Keep only the last 5 passwords
-          if (itemData.passwordHistory.length > 5) {
-            itemData.passwordHistory = itemData.passwordHistory.slice(-5);
+          // Keep last 8 passwords
+          if (itemData.passwordHistory.length > 8) {
+            itemData.passwordHistory = itemData.passwordHistory.slice(-8);
+          }
+        }
+        if (changedFields.length > 0) {
+          const actionLabel = oldItem.password !== itemData.password
+            ? 'Password Rotated'
+            : (changedFields.length === 1 && changedFields[0] === 'Labels' ? 'Labels Updated' : 'Details Updated');
+          itemData.editHistory.push({
+            date: Date.now(),
+            action: actionLabel,
+            fields: changedFields
+          });
+          if (itemData.editHistory.length > 15) {
+            itemData.editHistory = itemData.editHistory.slice(-15);
           }
         }
         state.vaultItems[idx] = itemData;
@@ -5325,7 +5726,22 @@
     await renderVault();
     if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
 
-    switchView(DOM.viewVault);
+    const originSnap = state.navHistory && state.navHistory.length > 0
+      ? state.navHistory[state.navHistory.length - 1]
+      : null;
+
+    if (originSnap && ['view-preview', 'view-security', 'view-authenticator'].includes(originSnap.viewId)) {
+      if (originSnap.viewId === 'view-preview') {
+        originSnap.previewId = itemData.id;
+      }
+      await navigateBack();
+    } else {
+      if (originSnap && originSnap.viewId === 'view-vault') {
+        await navigateBack();
+      } else {
+        switchView(DOM.viewVault);
+      }
+    }
     closeModal();
     await saveVaultToGitHub();
   }
@@ -5492,6 +5908,278 @@
     }
   }
 
+  function detectChangedFields(oldItem, newItem) {
+    if (!oldItem || !newItem) return [];
+    const changed = [];
+    if ((oldItem.title || '') !== (newItem.title || '')) changed.push('Title');
+    if ((oldItem.type || 'login') !== (newItem.type || 'login')) changed.push('Category');
+    if ((oldItem.username || '') !== (newItem.username || '')) changed.push('Username');
+    if ((oldItem.email || '') !== (newItem.email || '')) changed.push('Email');
+    if ((oldItem.mobile || '') !== (newItem.mobile || '')) changed.push('Mobile');
+    if ((oldItem.password || '') !== (newItem.password || '')) changed.push('Password');
+    if ((oldItem.url || '') !== (newItem.url || '')) changed.push('URL');
+    if ((oldItem.totp || '') !== (newItem.totp || '')) changed.push('2FA Key');
+    if ((oldItem.backupCodes || '') !== (newItem.backupCodes || '')) changed.push('Backup Codes');
+    if ((oldItem.notes || '') !== (newItem.notes || '')) changed.push('Notes');
+    if ((oldItem.icon || '') !== (newItem.icon || '')) changed.push('Icon');
+    const oldTags = (Array.isArray(oldItem.tags) ? oldItem.tags : []).join(',');
+    const newTags = (Array.isArray(newItem.tags) ? newItem.tags : []).join(',');
+    if (oldTags !== newTags) changed.push('Labels');
+    if (JSON.stringify(oldItem.customFields || []) !== JSON.stringify(newItem.customFields || [])) changed.push('Custom Fields');
+    if (JSON.stringify(oldItem.linkedIds || []) !== JSON.stringify(newItem.linkedIds || [])) changed.push('Linked Items');
+    if ((oldItem.cardnumber || '') !== (newItem.cardnumber || '') || (oldItem.accountno || '') !== (newItem.accountno || '') || (oldItem.pin || '') !== (newItem.pin || '')) {
+      changed.push('Card / Bank');
+    }
+    return changed;
+  }
+
+  async function restorePasswordFromHistory(itemId, histIndex) {
+    const idx = state.vaultItems.findIndex(i => String(i.id) === String(itemId));
+    if (idx === -1) return;
+    const item = state.vaultItems[idx];
+    if (!Array.isArray(item.passwordHistory) || !item.passwordHistory[histIndex]) return;
+    const histEntry = item.passwordHistory[histIndex];
+    const targetPass = histEntry.password || '';
+    if (!targetPass) return;
+
+    if (!confirm(`Restore previous password from ${formatDate(histEntry.date)} as active password?`)) return;
+
+    const prevCurrent = item.password || '';
+    if (prevCurrent && prevCurrent !== targetPass) {
+      item.passwordHistory.push({ password: prevCurrent, date: Date.now() });
+      if (item.passwordHistory.length > 8) {
+        item.passwordHistory = item.passwordHistory.slice(-8);
+      }
+    }
+
+    item.password = targetPass;
+    item.passwordUpdatedAt = Date.now();
+    item.updatedAt = Date.now();
+    if (!Array.isArray(item.editHistory)) item.editHistory = [];
+    item.editHistory.push({
+      date: Date.now(),
+      action: 'Password Restored',
+      fields: ['Password']
+    });
+    if (item.editHistory.length > 15) item.editHistory = item.editHistory.slice(-15);
+
+    saveLocalData();
+    await renderVault();
+    await openPreviewModal(item.id, { skipHistoryPush: true, restorePreviewHistory: state.previewHistory });
+    const histPanel = document.getElementById('preview-history-timeline-panel');
+    const histToggle = document.getElementById('btn-toggle-history-timeline');
+    if (histPanel && histToggle) {
+      histPanel.classList.remove('hidden');
+      histToggle.classList.add('open');
+      histToggle.setAttribute('aria-expanded', 'true');
+    }
+    showToast('Previous password restored as active!', 'success');
+    syncVaultToGitHub(true);
+  }
+
+  let quickLabelState = { itemId: null, openColorTag: null, anchorEl: null };
+
+  function closeQuickLabelPopover() {
+    const pop = document.getElementById('quick-label-popover');
+    if (pop) pop.classList.add('hidden');
+    quickLabelState.itemId = null;
+    quickLabelState.openColorTag = null;
+    quickLabelState.anchorEl = null;
+  }
+
+  function positionQuickLabelPopover(anchorEl) {
+    const pop = document.getElementById('quick-label-popover');
+    if (!pop || !anchorEl || !anchorEl.isConnected) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = Math.min(280, window.innerWidth - 24);
+    pop.style.width = `${popW}px`;
+
+    let left = rect.left;
+    if (left + popW > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - popW - 12);
+    }
+    left = Math.max(12, left);
+    pop.style.left = `${Math.round(left)}px`;
+
+    const maxAllowedH = Math.max(180, window.innerHeight - 24);
+    pop.style.maxHeight = `${maxAllowedH}px`;
+    const actualH = Math.min(pop.offsetHeight || 375, maxAllowedH);
+    const spaceBelow = window.innerHeight - rect.bottom - 18;
+    const spaceAbove = rect.top - 18;
+
+    let top;
+    if (spaceBelow >= actualH) {
+      top = rect.bottom + 6;
+    } else if (spaceAbove >= actualH) {
+      top = rect.top - actualH - 6;
+    } else if (spaceBelow >= spaceAbove) {
+      top = window.innerHeight - actualH - 12;
+    } else {
+      top = 12;
+    }
+
+    top = Math.max(12, Math.min(top, window.innerHeight - actualH - 12));
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.bottom = 'auto';
+  }
+
+  function renderQuickLabelList(query = '') {
+    const listEl = document.getElementById('quick-label-list');
+    if (!listEl || !quickLabelState.itemId) return;
+    const item = state.vaultItems.find(i => String(i.id) === String(quickLabelState.itemId));
+    if (!item) return;
+
+    const assigned = new Set((Array.isArray(item.tags) ? item.tags : []).map(t => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean));
+    const q = String(query || '').replace(/^#/, '').trim().toLowerCase();
+    const allTags = getAllVaultTagsSorted();
+    const filtered = allTags.filter(t => !q || t.includes(q));
+
+    let html = '';
+    if (q && !allTags.includes(q)) {
+      html += `
+        <button type="button" class="quick-label-create-btn" data-create-tag="${escapeHtml(q)}">
+          <i class="fa-solid fa-plus"></i>
+          <span>Create "#${escapeHtml(q)}"</span>
+        </button>
+      `;
+    }
+
+    if (filtered.length === 0 && !q) {
+      html += `<div style="padding:0.75rem; text-align:center; font-size:0.78rem; color:var(--text-dim);">No labels yet. Type above to create one!</div>`;
+    } else {
+      html += filtered.map(tag => {
+        const isOn = assigned.has(tag);
+        const isPaletteOpen = (quickLabelState.openColorTag === tag);
+        const hex = getTagColorHex(tag);
+        const activeColorKey = getTagColorKey(tag);
+        return `
+          <div class="quick-label-row" data-row-tag="${escapeHtml(tag)}">
+            <div class="quick-label-row-main">
+              <button type="button" class="quick-label-toggle-btn" data-toggle-tag="${escapeHtml(tag)}">
+                <span class="quick-label-check ${isOn ? 'checked' : ''}"><i class="fa-solid fa-check"></i></span>
+                <span class="${getTagBadgeClass(tag)}">#${escapeHtml(tag)}</span>
+              </button>
+              <button type="button" class="quick-label-color-trigger" data-color-tag="${escapeHtml(tag)}" title="Change Notion label color">
+                <span class="quick-label-color-dot" style="background:${hex};"></span>
+              </button>
+            </div>
+            ${isPaletteOpen ? `
+              <div class="quick-label-palette">
+                ${NOTION_TAG_COLORS.map(c => `
+                  <button type="button" class="quick-label-swatch ${c.key === activeColorKey ? 'active' : ''}" data-pick-tag="${escapeHtml(tag)}" data-pick-color="${c.key}" title="${c.label}" style="background:${c.hex};"></button>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    listEl.innerHTML = html;
+
+    const createBtn = listEl.querySelector('[data-create-tag]');
+    if (createBtn) {
+      createBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleItemQuickTag(createBtn.dataset.createTag, true);
+        const searchEl = document.getElementById('quick-label-search');
+        if (searchEl) searchEl.value = '';
+      });
+    }
+
+    listEl.querySelectorAll('[data-toggle-tag]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleItemQuickTag(btn.dataset.toggleTag);
+      });
+    });
+
+    listEl.querySelectorAll('[data-color-tag]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = btn.dataset.colorTag;
+        quickLabelState.openColorTag = (quickLabelState.openColorTag === t) ? null : t;
+        const searchEl = document.getElementById('quick-label-search');
+        renderQuickLabelList(searchEl ? searchEl.value : '');
+        if (quickLabelState.anchorEl) positionQuickLabelPopover(quickLabelState.anchorEl);
+      });
+    });
+
+    listEl.querySelectorAll('[data-pick-color]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const t = btn.dataset.pickTag;
+        const col = btn.dataset.pickColor;
+        setTagColor(t, col);
+        quickLabelState.openColorTag = null;
+        const searchEl = document.getElementById('quick-label-search');
+        renderQuickLabelList(searchEl ? searchEl.value : '');
+        await renderVault();
+        if (DOM.viewPreview && DOM.viewPreview.classList.contains('active') && state.currentPreviewId) {
+          await openPreviewModal(state.currentPreviewId, { skipHistoryPush: true, restorePreviewHistory: state.previewHistory });
+        }
+        syncVaultToGitHub(true);
+      });
+    });
+  }
+
+  async function toggleItemQuickTag(rawTag, forceAdd = false) {
+    const cleanTag = String(rawTag || '').replace(/^#/, '').trim().toLowerCase();
+    if (!cleanTag || !quickLabelState.itemId) return;
+    const item = state.vaultItems.find(i => String(i.id) === String(quickLabelState.itemId));
+    if (!item) return;
+
+    const current = Array.isArray(item.tags) ? item.tags.map(t => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean) : [];
+    const exists = current.includes(cleanTag);
+    if (exists && forceAdd) return;
+
+    item.tags = exists ? current.filter(t => t !== cleanTag) : [...current, cleanTag];
+    item.updatedAt = Date.now();
+    if (!Array.isArray(item.editHistory)) item.editHistory = [];
+    const lastEv = item.editHistory[item.editHistory.length - 1];
+    if (!lastEv || lastEv.action !== 'Labels Updated' || (Date.now() - (lastEv.date || 0)) > 15000) {
+      item.editHistory.push({ date: Date.now(), action: 'Labels Updated', fields: ['Labels'] });
+      if (item.editHistory.length > 15) item.editHistory = item.editHistory.slice(-15);
+    } else {
+      lastEv.date = Date.now();
+    }
+
+    saveLocalData();
+    const searchEl = document.getElementById('quick-label-search');
+    renderQuickLabelList(searchEl ? searchEl.value : '');
+    if (quickLabelState.anchorEl) positionQuickLabelPopover(quickLabelState.anchorEl);
+    await renderVault();
+    if (DOM.viewPreview && DOM.viewPreview.classList.contains('active') && state.currentPreviewId === item.id) {
+      await openPreviewModal(item.id, { skipHistoryPush: true, restorePreviewHistory: state.previewHistory });
+    }
+    syncVaultToGitHub(true);
+  }
+
+  function openQuickLabelPopover(itemId, anchorEl) {
+    const pop = document.getElementById('quick-label-popover');
+    if (!pop) return openManageLabelsModal(itemId);
+    const item = state.vaultItems.find(i => String(i.id) === String(itemId));
+    if (!item) return;
+
+    quickLabelState.itemId = item.id;
+    quickLabelState.openColorTag = null;
+    quickLabelState.anchorEl = anchorEl;
+
+    const titleEl = document.getElementById('quick-label-item-title');
+    if (titleEl) titleEl.textContent = `Labels · ${item.title}`;
+
+    const searchEl = document.getElementById('quick-label-search');
+    if (searchEl) searchEl.value = '';
+
+    renderQuickLabelList('');
+    pop.classList.remove('hidden');
+    if (anchorEl) {
+      positionQuickLabelPopover(anchorEl);
+      requestAnimationFrame(() => positionQuickLabelPopover(anchorEl));
+    }
+    if (searchEl) setTimeout(() => searchEl.focus({ preventScroll: true }), 40);
+  }
+
   // --- INLINE ITEM LABEL & TAG MANAGEMENT ---
   function openManageLabelsModal(itemId) {
     openEditModal(itemId);
@@ -5543,20 +6231,18 @@
       const isAssigned = activeTags.includes(tag);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `badge-pill ${isAssigned ? 'active' : ''}`;
+      btn.className = getTagBadgeClass(tag, isAssigned ? 'active' : '');
       btn.style.cssText = `
         display: inline-flex; align-items: center; gap: 0.35rem;
         padding: 0.3rem 0.65rem; border-radius: 99px;
         font-size: 0.78rem; font-weight: 600; cursor: pointer;
-        transition: all 0.15s ease; border: 1px solid ${isAssigned ? 'var(--accent-purple)' : 'rgba(255,255,255,0.12)'};
-        background: ${isAssigned ? 'rgba(139, 92, 246, 0.25)' : 'rgba(255,255,255,0.05)'};
-        color: ${isAssigned ? '#ffffff' : 'var(--text-muted)'};
+        transition: all 0.15s ease;
       `;
 
       btn.innerHTML = `
-        ${isAssigned ? '<i class="fa-solid fa-check" style="font-size:0.7rem; color:var(--accent-purple);"></i>' : ''}
+        ${isAssigned ? '<i class="fa-solid fa-check" style="font-size:0.7rem;"></i>' : ''}
         <span>#${escapeHtml(tag)}</span>
-        <i class="fa-solid fa-xmark btn-del-tag-global" data-tag="${escapeHtml(tag)}" title="Delete label globally" style="font-size:0.7rem; margin-left:0.2rem; color:rgba(255,255,255,0.5);"></i>
+        <i class="fa-solid fa-xmark btn-del-tag-global" data-tag="${escapeHtml(tag)}" title="Delete label globally" style="font-size:0.7rem; margin-left:0.2rem; opacity:0.65;"></i>
       `;
 
       btn.addEventListener('click', (e) => {
@@ -5617,12 +6303,7 @@
     all.forEach(item => {
       if (item.password && item.password.trim() !== '') {
         const st = Generator.calculateStrength(item.password);
-        let isStale = false;
-        if (item.type === 'login') {
-          const pwdTime = item.passwordUpdatedAt || item.updatedAt || item.createdAt || Date.now();
-          const daysOld = (Date.now() - pwdTime) / (1000 * 60 * 60 * 24);
-          if (daysOld >= 30) isStale = true;
-        }
+        const isStale = isItemPasswordOutdated(item);
         const isWeak = (st.score === 'weak' || st.score === 'fair');
 
         if (isWeak || isStale) {
@@ -5676,8 +6357,16 @@
       </div>
 
       <div class="setting-card glass-panel mt-4">
-        <h3><i class="fa-solid fa-list-check text-danger"></i> Action Required: Vulnerable Credentials</h3>
-        <p>The following items use weak, reused, or outdated passwords and should be rotated immediately.</p>
+        <div class="audit-card-header-row">
+          <div>
+            <h3><i class="fa-solid fa-list-check text-danger"></i> Action Required: Vulnerable Credentials</h3>
+            <p>${getOutdatedPasswordDays() > 0 ? `The following items use weak, reused, or outdated passwords (${getOutdatedPasswordDays()}+ days) and should be rotated immediately.` : 'The following items use weak or reused passwords (Outdated password alerts are disabled in Settings).'}</p>
+          </div>
+          <button type="button" id="btn-audit-config-outdated" class="btn btn-outline btn-sm btn-audit-threshold" title="Change Outdated Days Threshold in Settings">
+            <i class="fa-solid fa-sliders"></i>
+            <span>${getOutdatedPasswordDays() > 0 ? `Rule: ${getOutdatedPasswordDays()}d` : 'Outdated: Off'}</span>
+          </button>
+        </div>
         
         <div class="mt-4">
           ${vulnerableEntries.length === 0 ? `
@@ -5711,6 +6400,16 @@
     container.querySelectorAll('.btn-edit').forEach(btn => {
       btn.addEventListener('click', () => openEditModal(btn.dataset.id));
     });
+
+    const btnConfigOutdated = container.querySelector('#btn-audit-config-outdated');
+    if (btnConfigOutdated) {
+      btnConfigOutdated.addEventListener('click', () => {
+        pushNavSnapshot();
+        setSettingsSubcategory('security', { pushHistory: false, scrollTop: true });
+        setSidebarActiveForState('view-settings');
+        switchView(DOM.viewSet);
+      });
+    }
   }
 
   // --- SECURE SHARING ---
@@ -5766,7 +6465,11 @@
         exportedAt: new Date().toISOString(),
         items: state.vaultItems || [],
         categories: state.customCategories || [],
-        customOrders: state.customOrders || {}
+        customOrders: state.customOrders || {},
+        settings: {
+          outdatedPasswordDays: getOutdatedPasswordDays(),
+          updatedAt: state.outdatedDaysUpdatedAt || 0
+        }
       };
 
       downloadFile(JSON.stringify(backupObj, null, 2), 'PantherNote_Backup_' + Date.now() + '.json', 'application/json');
@@ -5930,9 +6633,12 @@
       localStorage.removeItem('cipher_local_vault_items');
       localStorage.removeItem('cipher_custom_categories');
       localStorage.removeItem('cipher_custom_orders');
+      localStorage.removeItem('cipher_outdated_days');
+      localStorage.removeItem('cipher_outdated_days_updated_at');
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
+      await applyOutdatedPasswordSetting(DEFAULT_OUTDATED_PASSWORD_DAYS, { persist: false, notify: false, sync: false, refreshUI: false, updatedAt: 0 });
       await renderVault();
       showToast('Local vault data permanently deleted', 'info');
     } else if (target === 'github') {
@@ -6006,9 +6712,12 @@
       localStorage.removeItem('cipher_local_vault_items');
       localStorage.removeItem('cipher_custom_categories');
       localStorage.removeItem('cipher_custom_orders');
+      localStorage.removeItem('cipher_outdated_days');
+      localStorage.removeItem('cipher_outdated_days_updated_at');
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
+      await applyOutdatedPasswordSetting(DEFAULT_OUTDATED_PASSWORD_DAYS, { persist: false, notify: false, sync: false, refreshUI: false, updatedAt: 0 });
       await renderVault();
       showToast('Full vault purge completed (Local + GitHub wiped)', 'info');
     }
@@ -6071,14 +6780,38 @@
     const btnItemEditBack = document.getElementById('btn-item-edit-back');
     if (btnItemEditBack) {
       btnItemEditBack.addEventListener('click', () => {
-        switchView(DOM.viewVault);
+        navigateBack();
       });
     }
     
     const btnItemEditCancel = document.getElementById('btn-item-edit-cancel');
     if (btnItemEditCancel) {
       btnItemEditCancel.addEventListener('click', () => {
-        switchView(DOM.viewVault);
+        navigateBack();
+      });
+    }
+
+    document.querySelectorAll('.view-back-btn').forEach(btn => {
+      if (btn.id === 'btn-item-edit-back' || btn.id === 'btn-preview-back') return;
+      btn.addEventListener('click', () => {
+        navigateBack();
+      });
+    });
+
+    document.querySelectorAll('#settings-category-menu .settings-menu-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sub = btn.dataset.subcat || 'cloud';
+        setSettingsSubcategory(sub, { pushHistory: true, scrollTop: true });
+      });
+    });
+
+    const btnSettingsOpenAudit = document.getElementById('btn-settings-open-audit');
+    if (btnSettingsOpenAudit) {
+      btnSettingsOpenAudit.addEventListener('click', () => {
+        pushNavSnapshot();
+        setSidebarActiveForState('view-security');
+        renderSecurityAudit();
+        switchView(DOM.viewSec);
       });
     }
 
@@ -6227,6 +6960,12 @@
           !e.target.classList?.contains('cf-value')) {
         closeMentionAutocomplete();
       }
+      if (!e.target.closest('#quick-label-popover') &&
+          !e.target.closest('.btn-card-add-label') &&
+          !e.target.closest('#btn-preview-quick-label') &&
+          !e.target.closest('.btn-manage-labels')) {
+        closeQuickLabelPopover();
+      }
     });
 
     // Fallback gracefully if an external domain favicon fails to load (CSP-safe without inline onerror)
@@ -6239,6 +6978,31 @@
         img.replaceWith(icon);
       }
     }, true);
+
+    // Quick Label Popover bindings
+    const btnCloseQuickLabel = document.getElementById('btn-close-quick-label');
+    const quickLabelSearch = document.getElementById('quick-label-search');
+    if (btnCloseQuickLabel) {
+      btnCloseQuickLabel.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeQuickLabelPopover();
+      });
+    }
+    if (quickLabelSearch) {
+      quickLabelSearch.addEventListener('input', (e) => {
+        renderQuickLabelList(e.target.value);
+      });
+      quickLabelSearch.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = quickLabelSearch.value.replace(/^#/, '').trim().toLowerCase();
+          if (val) {
+            toggleItemQuickTag(val, true);
+            quickLabelSearch.value = '';
+          }
+        }
+      });
+    }
 
     // Linked Items (@Mention picker) bindings
     const btnOpenLinkedPicker = document.getElementById('btn-open-linked-item-picker');
@@ -6642,6 +7406,7 @@
       closeLinkedItemPopover();
       closeMentionAutocomplete();
       closeInlineCreateCategoryPanel();
+      closeQuickLabelPopover();
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
     window.addEventListener('orientationchange', handleViewportChange, { passive: true });
@@ -6653,14 +7418,14 @@
     }
 
 
-    const allSidebarButtons = document.querySelectorAll('.sidebar-nav .nav-item');
     function setActiveSidebarButton(targetBtn) {
-      allSidebarButtons.forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
       if (targetBtn) targetBtn.classList.add('active');
     }
 
     DOM.navItems.forEach(btn => {
       btn.addEventListener('click', async () => {
+        pushNavSnapshot();
         setActiveSidebarButton(btn);
         state.currentCategory = btn.dataset.category;
         state.selectedTag = null;
@@ -6674,6 +7439,7 @@
 
     if (DOM.navAuth) {
       DOM.navAuth.addEventListener('click', () => {
+        pushNavSnapshot();
         setActiveSidebarButton(DOM.navAuth);
         render2FAAuthenticatorView();
         switchView(DOM.viewAuth);
@@ -6687,6 +7453,7 @@
 
     if (DOM.navGen) {
       DOM.navGen.addEventListener('click', () => {
+        pushNavSnapshot();
         setActiveSidebarButton(DOM.navGen);
         switchView(DOM.viewGen);
         closeMobileMenu();
@@ -6695,6 +7462,7 @@
 
     if (DOM.navSec) {
       DOM.navSec.addEventListener('click', () => {
+        pushNavSnapshot();
         setActiveSidebarButton(DOM.navSec);
         renderSecurityAudit();
         switchView(DOM.viewSec);
@@ -6704,7 +7472,9 @@
 
     if (DOM.navSet) {
       DOM.navSet.addEventListener('click', () => {
+        pushNavSnapshot();
         setActiveSidebarButton(DOM.navSet);
+        setSettingsSubcategory('menu', { pushHistory: false, scrollTop: true });
         switchView(DOM.viewSet);
         closeMobileMenu();
       });
@@ -6712,6 +7482,7 @@
 
     if (DOM.navDev) {
       DOM.navDev.addEventListener('click', () => {
+        pushNavSnapshot();
         setActiveSidebarButton(DOM.navDev);
         switchView(DOM.viewDev);
         closeMobileMenu();
@@ -6764,6 +7535,8 @@
     if (DOM.btnEmptyAdd) DOM.btnEmptyAdd.addEventListener('click', openAddModal);
     if (DOM.btnQuickGen) {
       DOM.btnQuickGen.addEventListener('click', () => {
+        pushNavSnapshot();
+        setSidebarActiveForState('view-generator');
         updateGeneratorView();
         switchView(DOM.viewGen);
       });
@@ -6821,6 +7594,13 @@
       });
     }
 
+    document.querySelectorAll('.outdated-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const days = parseInt(btn.dataset.days, 10);
+        applyOutdatedPasswordSetting(days, { persist: true, notify: true, sync: true });
+      });
+    });
+
     document.querySelectorAll('.toggle-pass').forEach(btn => {
       btn.addEventListener('click', () => {
         const input = document.getElementById(btn.dataset.target);
@@ -6849,6 +7629,7 @@
       if (itemIconPop) itemIconPop.classList.add('hidden');
       closeLinkedItemPopover();
       closeMentionAutocomplete();
+      closeQuickLabelPopover();
       document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
         w.classList.remove('open');
         const m = w.querySelector('.custom-select-menu');
@@ -6876,10 +7657,278 @@
         if (DOM.searchInput) DOM.searchInput.focus();
       }
       if (e.key === 'Escape') {
+        const iconPop = document.getElementById('item-icon-popover');
+        const catIconPop = document.getElementById('icon-picker-popover');
+        const linkedPop = document.getElementById('linked-item-popover');
+        const mentionPop = document.getElementById('mention-autocomplete-popover');
+        const bulkFlyout = document.getElementById('bulk-move-flyout');
+        const inlineCreate = document.getElementById('inline-create-category-panel');
+        const quickLabelPop = document.getElementById('quick-label-popover');
+        const openMenus = document.querySelectorAll('.card-dropdown-menu:not(.hidden), .cat-dropdown-menu:not(.hidden)');
+
+        if (quickLabelPop && !quickLabelPop.classList.contains('hidden')) { closeQuickLabelPopover(); return; }
+        if (iconPop && !iconPop.classList.contains('hidden')) { iconPop.classList.add('hidden'); return; }
+        if (catIconPop && !catIconPop.classList.contains('hidden')) { catIconPop.classList.add('hidden'); return; }
+        if (linkedPop && !linkedPop.classList.contains('hidden')) { closeLinkedItemPopover(); return; }
+        if (mentionPop && !mentionPop.classList.contains('hidden')) { closeMentionAutocomplete(); return; }
+        if (bulkFlyout && !bulkFlyout.classList.contains('hidden')) { bulkFlyout.classList.add('hidden'); return; }
+        if (inlineCreate && !inlineCreate.classList.contains('hidden')) { closeInlineCreateCategoryPanel(); return; }
+        if (openMenus.length > 0) {
+          openMenus.forEach(m => m.classList.add('hidden'));
+          return;
+        }
+
+        const switchModal = document.getElementById('modal-switch-github');
+        if (switchModal && !switchModal.classList.contains('hidden')) {
+          switchModal.classList.add('hidden');
+          switchModal.style.display = 'none';
+          return;
+        }
+
         const activeModals = document.querySelectorAll('.modal-overlay.active');
-        if (activeModals.length > 0) closeModal();
+        if (activeModals.length > 0) {
+          closeModal();
+          return;
+        }
+
+        if (DOM.sidebar && DOM.sidebar.classList.contains('mobile-open')) {
+          closeMobileMenu();
+          return;
+        }
+
+        const activeView = document.querySelector('.view-section.active');
+        if (activeView && activeView.id !== 'view-vault' && activeView.id !== 'view-item-edit') {
+          navigateBack();
+        }
       }
     });
+
+    window.addEventListener('popstate', () => {
+      if (state._ignoreNextPopState > 0) {
+        state._ignoreNextPopState -= 1;
+        return;
+      }
+
+      const switchModal = document.getElementById('modal-switch-github');
+      if (switchModal && !switchModal.classList.contains('hidden')) {
+        switchModal.classList.add('hidden');
+        switchModal.style.display = 'none';
+        return;
+      }
+
+      if (DOM.sidebar && DOM.sidebar.classList.contains('mobile-open')) {
+        closeMobileMenu();
+        return;
+      }
+
+      if (state.navHistory && state.navHistory.length > 0) {
+        navigateBack({ fromPopState: true });
+      }
+    });
+  }
+
+  const SETTINGS_SUBCAT_META = {
+    menu: {
+      title: 'Settings & Data Security',
+      subtitle: 'Select a category below to configure cloud sync, audit policy, backups, or vault purge tools.'
+    },
+    cloud: {
+      title: 'Cloud Sync',
+      subtitle: 'Manage optional GitHub cloud backup & synchronization (panthernote-db).'
+    },
+    security: {
+      title: 'Security & Audit',
+      subtitle: 'Configure when unchanged login passwords are flagged as Outdated.'
+    },
+    backup: {
+      title: 'Backup & Restore',
+      subtitle: 'Export encrypted backups or restore items from a JSON or CSV file.'
+    },
+    danger: {
+      title: 'Danger Zone',
+      subtitle: 'Permanently erase vault data from this device, GitHub backup, or both.'
+    }
+  };
+
+  function setSettingsSubcategory(subcat = 'menu', options = {}) {
+    const valid = new Set(['menu', 'cloud', 'security', 'backup', 'danger']);
+    const clean = valid.has(subcat) ? subcat : 'menu';
+    const { pushHistory = false, scrollTop = false } = options;
+
+    if (pushHistory && clean !== (state.activeSettingsSubcat || 'menu')) {
+      pushNavSnapshot();
+    }
+
+    state.activeSettingsSubcat = clean;
+
+    const menuEl = document.getElementById('settings-category-menu');
+    const wrapEl = document.getElementById('settings-sections-wrap');
+    const titleEl = document.getElementById('settings-view-title');
+    const subEl = document.getElementById('settings-view-subtitle');
+
+    const isMenu = (clean === 'menu');
+    if (menuEl) menuEl.classList.toggle('hidden', !isMenu);
+    if (wrapEl) wrapEl.classList.toggle('hidden', isMenu);
+
+    const meta = SETTINGS_SUBCAT_META[clean] || SETTINGS_SUBCAT_META.menu;
+    if (titleEl) titleEl.textContent = meta.title;
+    if (subEl) subEl.textContent = meta.subtitle;
+
+    document.querySelectorAll('.settings-subgroup').forEach(grp => {
+      const gCat = grp.dataset.subcat || '';
+      grp.classList.toggle('hidden', isMenu || gCat !== clean);
+    });
+
+    if (scrollTop) {
+      const scroller = document.querySelector('.content-scroll');
+      if (scroller) scroller.scrollTop = 0;
+    }
+  }
+
+  function setSidebarActiveForState(viewId = 'view-vault') {
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+    const viewBtnMap = {
+      'view-authenticator': DOM.navAuth,
+      'view-generator': DOM.navGen,
+      'view-security': DOM.navSec,
+      'view-settings': DOM.navSet,
+      'view-developer': DOM.navDev
+    };
+    if (viewBtnMap[viewId]) {
+      viewBtnMap[viewId].classList.add('active');
+      return;
+    }
+    if (viewId === 'view-vault' && !state.selectedTag) {
+      const cat = state.currentCategory || 'all';
+      const target = document.querySelector(`.sidebar-nav .nav-item[data-category="${CSS.escape(cat)}"]`);
+      if (target) target.classList.add('active');
+    }
+  }
+
+  function captureNavSnapshot() {
+    const activeView = document.querySelector('.view-section.active');
+    const scroller = document.querySelector('.content-scroll');
+    return {
+      viewId: activeView ? activeView.id : 'view-vault',
+      category: state.currentCategory || 'all',
+      selectedTag: state.selectedTag || null,
+      previewId: state.currentPreviewId || null,
+      previewHistory: Array.isArray(state.previewHistory) ? state.previewHistory.map(h => ({ ...h })) : [],
+      settingsSubcat: state.activeSettingsSubcat || 'menu',
+      scrollTop: scroller ? scroller.scrollTop : 0
+    };
+  }
+
+  function snapshotsEqual(a, b) {
+    if (!a || !b) return false;
+    return (
+      a.viewId === b.viewId &&
+      a.category === b.category &&
+      a.selectedTag === b.selectedTag &&
+      a.previewId === b.previewId &&
+      a.settingsSubcat === b.settingsSubcat
+    );
+  }
+
+  function pushNavSnapshot() {
+    const snap = captureNavSnapshot();
+    const top = state.navHistory[state.navHistory.length - 1];
+    if (snapshotsEqual(top, snap)) return;
+    state.navHistory.push(snap);
+    if (state.navHistory.length > 30) state.navHistory.shift();
+    try {
+      window.history.pushState(
+        { pnApp: true, depth: state.navHistory.length },
+        '',
+        window.location.pathname + window.location.search
+      );
+    } catch (_) {}
+  }
+
+  async function navigateBack(options = {}) {
+    const { fromPopState = false } = options;
+
+    if (!Array.isArray(state.navHistory) || state.navHistory.length === 0) {
+      const activeView = document.querySelector('.view-section.active');
+      if (activeView && activeView.id === 'view-settings' && (state.activeSettingsSubcat || 'menu') !== 'menu') {
+        setSettingsSubcategory('menu', { pushHistory: false, scrollTop: true });
+        return;
+      }
+      state.currentPreviewId = null;
+      state.previewHistory = [];
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault);
+      await renderVault();
+      return;
+    }
+
+    const prevSnap = state.navHistory.pop();
+
+    if (!fromPopState && window.history.state && window.history.state.pnApp && window.history.state.depth > state.navHistory.length) {
+      state._ignoreNextPopState += 1;
+      try {
+        window.history.back();
+      } catch (_) {
+        state._ignoreNextPopState = Math.max(0, state._ignoreNextPopState - 1);
+      }
+    }
+
+    state.currentCategory = prevSnap.category || 'all';
+    state.selectedTag = prevSnap.selectedTag || null;
+    sessionStorage.setItem('cipher_active_category', state.currentCategory);
+    if (state.selectedTag) {
+      sessionStorage.setItem('cipher_active_tag', state.selectedTag);
+    } else {
+      sessionStorage.removeItem('cipher_active_tag');
+    }
+
+    setSidebarActiveForState(prevSnap.viewId);
+
+    if (prevSnap.viewId === 'view-preview' && prevSnap.previewId) {
+      const exists = state.vaultItems.find(i => i.id === prevSnap.previewId);
+      if (exists) {
+        await openPreviewModal(prevSnap.previewId, {
+          skipHistoryPush: true,
+          restorePreviewHistory: prevSnap.previewHistory
+        });
+      } else {
+        state.currentPreviewId = null;
+        state.previewHistory = [];
+        setSidebarActiveForState('view-vault');
+        switchView(DOM.viewVault);
+        await renderVault();
+      }
+    } else if (prevSnap.viewId === 'view-settings') {
+      state.currentPreviewId = null;
+      setSettingsSubcategory(prevSnap.settingsSubcat || 'menu', { pushHistory: false, scrollTop: false });
+      switchView(DOM.viewSet);
+    } else if (prevSnap.viewId === 'view-security') {
+      state.currentPreviewId = null;
+      renderSecurityAudit();
+      switchView(DOM.viewSec);
+    } else if (prevSnap.viewId === 'view-authenticator') {
+      state.currentPreviewId = null;
+      render2FAAuthenticatorView();
+      switchView(DOM.viewAuth);
+    } else if (prevSnap.viewId === 'view-generator') {
+      state.currentPreviewId = null;
+      switchView(DOM.viewGen);
+    } else if (prevSnap.viewId === 'view-developer') {
+      state.currentPreviewId = null;
+      switchView(DOM.viewDev);
+    } else {
+      state.currentPreviewId = null;
+      state.previewHistory = [];
+      switchView(DOM.viewVault);
+      await renderVault();
+    }
+
+    const scroller = document.querySelector('.content-scroll');
+    if (scroller && typeof prevSnap.scrollTop === 'number') {
+      requestAnimationFrame(() => {
+        scroller.scrollTop = prevSnap.scrollTop;
+      });
+    }
   }
 
   function switchView(targetView) {
@@ -6887,6 +7936,8 @@
     document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
     targetView.classList.add('active');
     sessionStorage.setItem('cipher_active_view', targetView.id);
+    const scroller = document.querySelector('.content-scroll');
+    if (scroller) scroller.scrollTop = 0;
   }
 
   function updateGeneratorView() {
@@ -7179,6 +8230,23 @@
       if (DOM.settingAutolock) DOM.settingAutolock.value = String(state.autoLockMinutes);
       resetAutoLockTimer(true);
     }
+
+    // Restore saved Outdated Password Threshold (Default: 30 days)
+    const savedOutdatedDays = localStorage.getItem('cipher_outdated_days');
+    const savedOutdatedTs = parseInt(localStorage.getItem('cipher_outdated_days_updated_at') || '0', 10) || 0;
+    state.outdatedPasswordDays = savedOutdatedDays !== null
+      ? normalizeOutdatedDays(savedOutdatedDays)
+      : DEFAULT_OUTDATED_PASSWORD_DAYS;
+    state.outdatedDaysUpdatedAt = savedOutdatedTs;
+    updateOutdatedDaysUI();
+
+    try {
+      const savedTagColors = localStorage.getItem('cipher_tag_colors');
+      if (savedTagColors) state.tagColors = normalizeTagColorsMap(JSON.parse(savedTagColors));
+      state.tagColorsUpdatedAt = parseInt(localStorage.getItem('cipher_tag_colors_updated_at') || '0', 10) || 0;
+    } catch (_) {
+      state.tagColors = {};
+    }
     
     if (DOM.btnGithubLogin) {
       DOM.btnGithubLogin.addEventListener('click', () => {
@@ -7234,8 +8302,12 @@
     });
 
     updateGitHubSyncStatusUI();
+    setSettingsSubcategory('menu', { pushHistory: false });
     await renderVault();
     updateGeneratorView();
+    try {
+      window.history.replaceState({ pnApp: true, depth: 0 }, '', window.location.pathname + window.location.search);
+    } catch (_) {}
 
     // Auto sync in background if token exists (pull & merge, never wipe cloud)
     if (localStorage.getItem('cipher_gh_token')) {
