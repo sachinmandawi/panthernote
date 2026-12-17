@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612171415">
+  <link rel="stylesheet" href="styles.css">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -235,31 +235,6 @@
         </button>
       </div>
 
-      <!-- NOTION QUICK FIND TRIGGER -->
-      <div class="sidebar-quick-actions">
-        <button type="button" id="btn-sidebar-quick-find" class="sidebar-notion-action-btn" title="Quick Find (Ctrl+K)">
-          <span class="sidebar-notion-action-left"><i class="fa-solid fa-magnifying-glass"></i><span>Quick Find</span></span>
-          <kbd class="kbd-chip">Ctrl K</kbd>
-        </button>
-        <button type="button" id="btn-sidebar-new-page" class="sidebar-notion-action-icon" title="New Blank Page">
-          <i class="fa-regular fa-pen-to-square"></i>
-        </button>
-      </div>
-
-      <!-- NOTION WORKSPACE PAGES TREE (Hover arrows, +, •••) -->
-      <div class="sidebar-section">
-        <div class="section-header-collapsible" id="header-notion-pages">
-          <span class="sidebar-label">
-            <span>NOTION PAGES</span>
-            <i class="fa-solid fa-chevron-down section-arrow"></i>
-          </span>
-          <button type="button" id="btn-add-root-notion-page" class="btn-icon sidebar-header-plus" title="New blank Notion page">
-            <i class="fa-solid fa-plus"></i>
-          </button>
-        </div>
-        <div class="sidebar-nav sidebar-notion-tree" id="sidebar-notion-tree"></div>
-      </div>
-
       <!-- WORK SECTION -->
       <div class="sidebar-section">
         <div class="section-header-collapsible" id="header-work">
@@ -325,7 +300,6 @@
             <span>Favorites (Pinned)</span>
             <span class="badge" id="count-favorite">0</span>
           </button>
-          <div id="sidebar-favorites-tree" class="sidebar-fav-tree"></div>
           <button class="nav-item" data-category="archive">
             <i class="fa-solid fa-box-archive"></i>
             <span>Archive</span>
@@ -390,7 +364,6 @@
         <div class="InputContainer search-box">
           <input type="text" id="search-input" class="input" placeholder="Search..." autocomplete="off">
           <button id="clear-search" class="btn-icon hidden" style="margin-right:5px; height:24px; width:24px; font-size:12px;"><i class="fa-solid fa-xmark"></i></button>
-          <button type="button" id="btn-quick-find-trigger" class="header-kbd-trigger hide-mobile" title="Notion Quick Find (Ctrl+K)">⌘K</button>
           <div class="border"></div>
           <label for="search-input" class="labelforsearch">
             <i class="fa-solid fa-magnifying-glass searchIcon"></i>
@@ -398,8 +371,8 @@
         </div>
 
         <div class="header-actions">
-          <button id="btn-add-item" class="btn btn-primary glow-btn" title="Create a new blank Notion page">
-            <i class="fa-solid fa-plus"></i> <span class="hide-mobile">New Page</span>
+          <button id="btn-add-item" class="btn btn-primary glow-btn">
+            <i class="fa-solid fa-plus"></i> <span class="hide-mobile">New Item</span>
           </button>
         </div>
       </header>
@@ -514,15 +487,12 @@
                 </select>
               </div>
 
-              <div class="view-toggle">
-                <button class="btn-icon active" id="btn-view-grid" title="Grid Gallery View">
+              <div class="view-toggle desktop-only">
+                <button class="btn-icon active" id="btn-view-grid" title="Grid View">
                   <i class="fa-solid fa-table-cells"></i>
                 </button>
-                <button class="btn-icon" id="btn-view-list" title="Compact List View">
+                <button class="btn-icon" id="btn-view-list" title="List View">
                   <i class="fa-solid fa-list"></i>
-                </button>
-                <button class="btn-icon" id="btn-view-table" title="Notion Database Table View">
-                  <i class="fa-solid fa-table"></i>
                 </button>
               </div>
             </div>
@@ -548,10 +518,9 @@
         </section>
 
         <!-- DEDICATED 2FA AUTHENTICATOR VIEW -->
-        <!-- PREVIEW VIEW (NOTION PAGE READER) -->
+        <!-- PREVIEW VIEW -->
         <section id="view-preview" class="view-section">
-          <div id="preview-cover-banner" class="notion-cover-banner notion-preview-cover hidden"></div>
-          <div class="glass-panel preview-container notion-preview-sheet" id="notion-preview-sheet">
+          <div class="glass-panel preview-container">
             <nav id="preview-breadcrumbs" class="preview-breadcrumbs hidden" aria-label="Breadcrumb"></nav>
             <div class="preview-header">
               <div class="preview-header-main">
@@ -565,198 +534,270 @@
                 </div>
               </div>
               <div class="preview-header-actions">
-                <button id="btn-preview-favorite" class="btn-icon preview-action-btn" title="Favorite / Pin page">
-                  <i class="fa-regular fa-star"></i>
-                </button>
-                <button id="btn-preview-duplicate" class="btn-icon preview-action-btn" title="Duplicate Page">
+                <button id="btn-preview-duplicate" class="btn-icon preview-action-btn" title="Duplicate Item">
                   <i class="fa-regular fa-clone"></i>
                 </button>
-                <button id="btn-preview-share" class="btn-icon preview-action-btn" title="Share Securely">
+                <button id="btn-preview-share" class="btn-icon preview-action-btn" title="Share">
                   <i class="fa-solid fa-share-nodes"></i>
                 </button>
-                <button id="btn-preview-edit" class="btn-icon preview-action-btn" title="Edit Page">
+                <button id="btn-preview-edit" class="btn-icon preview-action-btn" title="Edit">
                   <i class="fa-solid fa-pen-to-square"></i>
                 </button>
               </div>
             </div>
 
             <div id="preview-body-content" class="preview-body">
-              <!-- Dynamic Notion blocks & detail rows rendered in app.js -->
+              <!-- Dynamic detail rows with copy buttons rendered in app.js -->
             </div>
           </div>
         </section>
 
-        <!-- NOTION CLONE BLANK-FIRST PAGE EDITOR -->
+        <!-- ADD / EDIT ITEM VIEW -->
         <section id="view-item-edit" class="view-section">
-          <form id="item-form" class="notion-editor-shell" novalidate>
-            <input type="hidden" id="item-id">
-            <input type="hidden" id="item-type" value="note">
-            <input type="hidden" id="item-icon" value="">
-            <input type="hidden" id="item-cover" value="">
-            <input type="hidden" id="item-font-style" value="sans">
-            <input type="hidden" id="item-small-text" value="false">
-            <input type="hidden" id="item-full-width" value="false">
-            <input type="hidden" id="item-locked" value="false">
-            <input type="hidden" id="item-tags" value="">
-
-            <!-- Sticky Notion Top Chrome Bar -->
-            <div id="notion-editor-topbar" class="notion-editor-topbar">
-              <div class="notion-topbar-left">
-                <button type="button" id="btn-notion-mobile-menu" class="btn-icon notion-mobile-menu-btn" title="Open Sidebar">
-                  <i class="fa-solid fa-bars"></i>
-                </button>
-                <button type="button" id="btn-item-edit-back" class="btn-icon preview-back-btn" title="Back to Vault">
+          <div class="glass-panel preview-container item-edit-container">
+            <div class="preview-header">
+              <div class="preview-header-main">
+                <button id="btn-item-edit-back" class="btn-icon preview-back-btn" title="Go back">
                   <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <div id="notion-editor-breadcrumbs" class="notion-topbar-crumbs">
-                  <span class="notion-crumb-root"><i class="fa-solid fa-vault"></i> Vault</span>
-                  <span class="notion-crumb-sep">/</span>
-                  <span id="notion-topbar-cat-label" class="notion-crumb-cat">Note</span>
-                  <span class="notion-crumb-sep">/</span>
-                  <span id="notion-topbar-page-label" class="notion-crumb-title">Untitled</span>
-                </div>
-                <span id="modal-item-title" class="notion-mode-pill hidden">New Page</span>
-              </div>
-
-              <div class="notion-topbar-right">
-                <span id="notion-save-status" class="notion-save-status" title="Local & Cloud status">Blank Draft</span>
-                <button type="button" id="btn-notion-quick-find" class="btn-icon notion-topbar-icon-btn" title="Quick Find (Ctrl+K)">
-                  <i class="fa-solid fa-magnifying-glass"></i>
-                </button>
-                <button type="button" id="btn-notion-share" class="notion-topbar-text-btn" title="Copy Encrypted Share Link">
-                  Share
-                </button>
-                <button type="button" id="btn-notion-lock" class="btn-icon notion-topbar-icon-btn" title="Lock / Unlock page editing">
-                  <i class="fa-solid fa-unlock"></i>
-                </button>
-                <button type="button" id="btn-notion-favorite" class="btn-icon notion-topbar-icon-btn" title="Add to Favorites">
-                  <i class="fa-regular fa-star"></i>
-                </button>
-                <button type="button" id="btn-notion-page-menu" class="btn-icon notion-topbar-icon-btn" title="Page Style & Actions">
-                  <i class="fa-solid fa-ellipsis"></i>
-                </button>
-                <button type="submit" id="btn-notion-save" class="btn btn-primary notion-save-btn" title="Save Page (Ctrl+S)">
-                  <i class="fa-solid fa-check"></i> <span>Save</span>
-                </button>
+                <h3 id="modal-item-title" class="preview-title">Add New Vault Item</h3>
               </div>
             </div>
 
-            <!-- Scrollable Document Canvas -->
-            <div class="notion-page-scroll item-edit-body">
-              <!-- Notion Cover Banner -->
-              <div id="notion-cover-banner" class="notion-cover-banner hidden">
-                <div class="notion-cover-actions">
-                  <button type="button" id="btn-change-cover" class="notion-cover-action-btn">
-                    <i class="fa-regular fa-image"></i> Change cover
-                  </button>
-                  <button type="button" id="btn-remove-cover" class="notion-cover-action-btn" title="Remove cover">
-                    <i class="fa-solid fa-xmark"></i>
+            <form id="item-form" class="item-edit-form">
+              <div class="modal-body item-edit-body">
+                <input type="hidden" id="item-id">
+                
+                <div class="form-row item-meta-row">
+                  <div class="form-group flex-1">
+                    <label for="item-type">Item Category</label>
+                    <select id="item-type" class="form-select">
+                      <option value="login">Login / Account</option>
+                      <option value="card">Debit Card</option>
+                      <option value="bank">Bank Account</option>
+                      <option value="note">Secure Note</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group flex-1">
+                    <label for="item-title-input">Title <span style="color:#ef4444; font-weight:700;">*</span></label>
+                    <input type="text" id="item-title-input" required placeholder="e.g. Google, SBI, Netflix...">
+                  </div>
+
+                  <!-- CARD ICON PICKER -->
+                  <div class="form-group item-icon-picker-group">
+                    <label>Card Icon</label>
+                    <button type="button" id="btn-choose-item-icon" class="btn item-icon-trigger-btn">
+                      <span id="item-icon-preview" style="display:flex; align-items:center; font-size:1.05rem; color:inherit;"><i class="fa-solid fa-globe" style="color:var(--accent-purple);"></i></span>
+                      <span id="item-icon-label" style="flex:1; text-align:left; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.8rem;">Auto</span>
+                      <i class="fa-solid fa-chevron-down" style="font-size:0.65rem; color:var(--text-muted);"></i>
+                    </button>
+                    <input type="hidden" id="item-icon" value="">
+
+                    <!-- ITEM ICON POPOVER -->
+                    <div id="item-icon-popover" class="card-dropdown-menu hidden item-icon-popover">
+                      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.5rem;">
+                        <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Choose Logo / Icon</span>
+                        <button type="button" id="btn-reset-item-icon" style="background:transparent; border:none; color:var(--accent-purple); font-size:0.72rem; font-weight:600; cursor:pointer;">Auto</button>
+                      </div>
+                      <input type="text" id="item-icon-search" placeholder="Search brands (e.g. github, google, instagram)..." style="width:100%; box-sizing:border-box; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:0.35rem 0.6rem; color:#fff; font-size:0.78rem; margin-bottom:0.5rem; outline:none;">
+                      
+                      <div id="item-icon-grid" style="display:grid; grid-template-columns:repeat(6, 1fr); gap:0.3rem; max-height:210px; overflow-y:auto; overflow-x:hidden; padding-right:0.2rem; box-sizing:border-box;">
+                        <!-- Dynamically rendered icons -->
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Login specific fields -->
+                <div id="fields-login" class="category-fields">
+                  <div class="form-row">
+                    <div class="form-group flex-1">
+                      <label for="item-username">Username</label>
+                      <input type="text" id="item-username" placeholder="e.g. johndoe">
+                    </div>
+
+                    <div class="form-group flex-1">
+                      <label for="item-email">Email</label>
+                      <input type="email" id="item-email" placeholder="name@example.com">
+                    </div>
+                  </div>
+
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-mobile">Mobile Number</label>
+                      <input type="tel" id="item-mobile" placeholder="+1 234 567 8900">
+                    </div>
+                  </div>
+
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-password">Password</label>
+                      <div class="password-input-wrapper has-gen">
+                        <input type="password" id="item-password" placeholder="Enter or generate...">
+                        <button type="button" class="btn-icon toggle-pass" data-target="item-password" title="Show/Hide">
+                          <i class="fa-regular fa-eye"></i>
+                        </button>
+                        <button type="button" id="btn-modal-gen" class="btn-icon" title="Generate Password">
+                          <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        </button>
+                      </div>
+                      <div class="strength-bar-container" style="height: 4px; background: rgba(255,255,255,0.08); border-radius: 99px; margin-top: 0.35rem; overflow: hidden;">
+                        <div id="item-strength-bar" class="strength-bar" style="height: 100%; width: 0%; transition: all 0.2s ease;"></div>
+                      </div>
+                    </div>
+
+                    <div class="form-group flex-1">
+                      <label for="item-totp">2FA Key <span class="sub-text">(TOTP)</span></label>
+                      <input type="text" id="item-totp" placeholder="e.g. JBSWY3DPEHPK3PXP" autocomplete="off" style="font-family:var(--font-mono); text-transform:uppercase;">
+                    </div>
+                  </div>
+
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-backup-codes">2FA Backup / Recovery Codes <span class="sub-text">(Optional, one per line)</span></label>
+                      <textarea id="item-backup-codes" class="auto-expand" placeholder="e.g. 1234-5678&#10;9012-3456" rows="3" style="font-family:var(--font-mono); resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
+                    </div>
+                  </div>
+
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-url">Website URL</label>
+                      <input type="url" id="item-url" placeholder="https://example.com">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card specific fields (Debit Card) -->
+                <div id="fields-card" class="category-fields hidden">
+                  <div class="form-row">
+                    <div class="form-group flex-1">
+                      <label for="item-cardholder">Cardholder Name</label>
+                      <input type="text" id="item-cardholder" placeholder="John Doe">
+                    </div>
+                    <div class="form-group flex-1">
+                      <label for="item-cardnumber">Card Number</label>
+                      <input type="text" id="item-cardnumber" placeholder="4532 •••• •••• 8901">
+                    </div>
+                  </div>
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-exp">Expiry (MM/YY)</label>
+                      <input type="text" id="item-exp" placeholder="12/28">
+                    </div>
+                    <div class="form-group flex-1">
+                      <label for="item-cvv">CVV / CVC</label>
+                      <input type="password" id="item-cvv" placeholder="123">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Bank Account specific fields -->
+                <div id="fields-bank" class="category-fields hidden">
+                  <div class="form-row">
+                    <div class="form-group flex-1">
+                      <label for="item-bankname">Bank Name</label>
+                      <input type="text" id="item-bankname" placeholder="e.g. SBI, HDFC...">
+                    </div>
+                    <div class="form-group flex-1">
+                      <label for="item-accountno">Account Number</label>
+                      <input type="text" id="item-accountno" placeholder="38492019481">
+                    </div>
+                  </div>
+                  <div class="form-row mt-2">
+                    <div class="form-group flex-1">
+                      <label for="item-ifsc">IFSC Code</label>
+                      <input type="text" id="item-ifsc" placeholder="SBIN0001234">
+                    </div>
+                    <div class="form-group flex-1">
+                      <label for="item-pin">ATM / UPI PIN</label>
+                      <input type="password" id="item-pin" placeholder="••••">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Note specific fields -->
+                <div id="fields-note" class="category-fields hidden">
+                  <div class="form-group">
+                    <label for="item-notes">Secure Note Content <span class="sub-text">(Type <code class="mention-hint-key">@</code> to link any item)</span></label>
+                    <textarea id="item-notes" class="auto-expand" rows="4" placeholder="Write sensitive notes, recovery codes, SSH keys... Type @ to mention an item" style="resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
+                  </div>
+                </div>
+
+                <!-- CUSTOM FIELDS DYNAMIC CONTAINER -->
+                <div id="custom-fields-wrapper" class="form-group mt-2">
+                  <label>Custom Fields <span class="sub-text">(e.g. PIN, Security Q&amp;A, or type <code class="mention-hint-key">@</code> to link items)</span></label>
+                  <div id="custom-fields-container" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <!-- Dynamic rows will be injected here -->
+                  </div>
+                  <button type="button" id="btn-add-custom-field" class="btn btn-secondary btn-sm" style="align-self: flex-start; padding: 0.4rem 0.8rem; font-size: 0.75rem;">
+                    <i class="fa-solid fa-plus"></i> Add Custom Field
                   </button>
                 </div>
+
+                <!-- LINKED ITEMS (@MENTION CROSS-LINKING) -->
+                <div id="linked-items-card" class="form-group mt-3 linked-items-card">
+                  <div class="linked-items-header">
+                    <label style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
+                      <i class="fa-solid fa-link" style="color: var(--accent-cyan);"></i> Linked Items <span class="sub-text">(@Mention Relations)</span>
+                    </label>
+                    <div class="linked-picker-wrapper" style="position: relative;">
+                      <button type="button" id="btn-open-linked-item-picker" class="btn btn-secondary btn-sm linked-add-btn">
+                        <i class="fa-solid fa-at"></i> Link Item
+                      </button>
+                      <div id="linked-item-popover" class="linked-item-popover hidden">
+                        <div class="linked-popover-head">
+                          <span>Link Vault Item</span>
+                          <button type="button" id="btn-close-linked-popover" class="btn-icon" style="width:22px; height:22px; font-size:0.75rem;" title="Close">
+                            <i class="fa-solid fa-xmark"></i>
+                          </button>
+                        </div>
+                        <input type="text" id="linked-item-search" placeholder="Search logins, cards, banks, notes..." autocomplete="off">
+                        <div id="linked-item-list" class="linked-item-list"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="linked-items-chips" class="linked-items-chips">
+                    <span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>
+                  </div>
+                </div>
+
+                <!-- CUSTOM TAGS / LABELS FIELD (INLINE MANAGEMENT) -->
+                <div class="form-group mt-3 item-tags-card">
+                  <div class="item-tags-header">
+                    <label for="item-tags" style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
+                      <i class="fa-solid fa-tags" style="color: var(--accent-purple);"></i> Item Labels / Tags
+                    </label>
+                    <span style="font-size: 0.72rem; color: var(--text-dim); font-weight: 400;">Select existing or type new</span>
+                  </div>
+                  
+                  <div class="item-tags-input-row">
+                    <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)...">
+                    <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary item-tags-add-btn">
+                      <i class="fa-solid fa-plus"></i> Add Label
+                    </button>
+                  </div>
+
+                  <div>
+                    <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;">
+                      <i class="fa-solid fa-list-check"></i> Assign Existing Labels (Click to toggle)
+                    </div>
+                    <div id="inline-form-labels-container" style="display: flex; flex-wrap: wrap; gap: 0.45rem; min-height: 32px; align-items: center;">
+                      <!-- Dynamically populated label checkmark pills -->
+                    </div>
+                  </div>
+                </div>
+
               </div>
 
-              <!-- Document Sheet -->
-              <div id="notion-sheet" class="notion-sheet">
-                <div class="notion-page-header-zone">
-                  <!-- Overlapping Page Icon (Shown when icon is selected) -->
-                  <div id="notion-page-icon-slot" class="notion-page-icon-slot hidden" role="button" tabindex="0" title="Change or remove page icon">
-                    <span id="notion-page-icon-display"></span>
-                  </div>
-
-                  <!-- Notion Hover Controls Row (Add Icon / Add Cover / Folder / Link) -->
-                  <div class="notion-hover-controls" id="notion-hover-controls">
-                    <button type="button" id="btn-choose-item-icon" class="notion-ghost-btn">
-                      <span id="item-icon-preview"><i class="fa-regular fa-face-smile"></i></span>
-                      <span id="item-icon-label">Add icon</span>
-                    </button>
-                    <button type="button" id="btn-add-cover" class="notion-ghost-btn">
-                      <i class="fa-regular fa-image"></i>
-                      <span>Add cover</span>
-                    </button>
-                    <button type="button" id="btn-notion-category-pill" class="notion-ghost-btn">
-                      <i class="fa-regular fa-folder"></i>
-                      <span id="notion-category-pill-text">Category</span>
-                    </button>
-                    <button type="button" id="btn-open-linked-item-picker" class="notion-ghost-btn">
-                      <i class="fa-solid fa-at"></i>
-                      <span>Link page</span>
-                    </button>
-                  </div>
-
-                  <!-- Notion Large Borderless H1 Title -->
-                  <textarea id="item-title-input" class="notion-title-input" rows="1" placeholder="Untitled" autocomplete="off"></textarea>
-                </div>
-
-                <!-- 3D Flip Card Widget Slot (Shown on Card items) -->
-                <div id="notion-card-widget" class="notion-card-widget hidden"></div>
-
-                <!-- Notion Compact Database Properties Section -->
-                <div id="notion-properties-section" class="notion-properties-section">
-                  <div id="notion-properties-list" class="notion-properties-list">
-                    <!-- Dynamic Notion-style Key-Value property rows rendered in app.js -->
-                  </div>
-                  <div class="notion-properties-footer">
-                    <button type="button" id="btn-add-notion-property" class="notion-add-prop-btn">
-                      <i class="fa-solid fa-plus"></i> Add a property
-                    </button>
-                  </div>
-                </div>
-
-                <div class="notion-canvas-divider"></div>
-
-                <!-- Notion Blank Page Starter Prompt & Templates (Shown on empty blank pages) -->
-                <div id="notion-starter-templates" class="notion-starter-templates">
-                  <div class="notion-starter-label">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                    <span>Type <code>/</code> anywhere to add blocks, or start with a Notion template:</span>
-                  </div>
-                  <div class="notion-starter-pills">
-                    <button type="button" class="notion-starter-pill" data-template="blank">
-                      <span class="starter-emoji">📄</span> Blank Page
-                    </button>
-                    <button type="button" class="notion-starter-pill" data-template="login">
-                      <span class="starter-emoji">🔐</span> Login &amp; 2FA
-                    </button>
-                    <button type="button" class="notion-starter-pill" data-template="card">
-                      <span class="starter-emoji">💳</span> Debit / Credit Card
-                    </button>
-                    <button type="button" class="notion-starter-pill" data-template="bank">
-                      <span class="starter-emoji">🏦</span> Bank Account
-                    </button>
-                    <button type="button" class="notion-starter-pill" data-template="checklist">
-                      <span class="starter-emoji">☑️</span> Tasks &amp; Checklist
-                    </button>
-                    <button type="button" class="notion-starter-pill" data-template="api">
-                      <span class="starter-emoji">🛡️</span> API &amp; Recovery
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Notion Full Block Editor Canvas -->
-                <div id="notion-blocks-editor" class="notion-blocks-editor">
-                  <!-- Blocks dynamically rendered by NotionBlockEditor in app.js -->
-                </div>
-
-                <!-- Click-below Empty Space Tail (Just like Notion bottom canvas) -->
-                <div id="notion-canvas-tail" class="notion-canvas-tail">
-                  <span class="notion-tail-hint">Click to add a block, or press <kbd>/</kbd> for commands &amp; <kbd>@</kbd> to link items</span>
-                </div>
-
-                <!-- Minimal Subtle Notion Footer (Add block + Discard / Sync) -->
-                <div class="notion-editor-footer notion-editor-footer-minimal">
-                  <button type="button" id="btn-insert-block-bottom" class="notion-ghost-btn notion-bottom-slash-btn">
-                    <i class="fa-solid fa-plus"></i> Add block (/)
-                  </button>
-                  <div class="notion-footer-actions">
-                    <button type="button" id="btn-item-edit-cancel" class="notion-ghost-btn">Close</button>
-                    <button type="submit" class="notion-ghost-btn notion-btn-sync-subtle">
-                      <i class="fa-solid fa-cloud-arrow-up"></i> Sync
-                    </button>
-                  </div>
-                </div>
+              <div class="modal-footer" style="justify-content: flex-end; padding-top:1.5rem; border-top: 1px solid var(--border-color); display:flex; gap: 0.75rem;">
+                <button type="button" id="btn-item-edit-cancel" style="background:transparent; border:1px solid var(--border-color); color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:500; padding:0.4rem 0.85rem; border-radius:var(--radius-md); transition: all 0.2s;">Cancel</button>
+                <button type="submit" style="background:var(--accent-purple); border:none; color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:0.4rem; padding: 0.4rem 0.85rem; border-radius:var(--radius-md); transition: all 0.2s;">
+                  <i class="fa-solid fa-floppy-disk"></i> Save Item
+                </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </section>
 
         <section id="view-authenticator" class="view-section">
@@ -1170,99 +1211,6 @@
   <!-- FLOATING @MENTION AUTOCOMPLETE POPOVER -->
   <div id="mention-autocomplete-popover" class="mention-autocomplete-popover hidden" role="listbox" aria-label="Mention vault item"></div>
 
-  <!-- FLOATING NOTION ICON & EMOJI PICKER POPOVER -->
-  <div id="item-icon-popover" class="notion-floating-popover item-icon-popover hidden" role="dialog" aria-label="Choose page icon">
-    <div class="notion-pop-tabs">
-      <button type="button" class="notion-pop-tab active" data-icon-tab="emoji">Emojis</button>
-      <button type="button" class="notion-pop-tab" data-icon-tab="brands">Icons &amp; Logos</button>
-      <button type="button" id="btn-random-item-icon" class="notion-pop-text-btn" title="Random icon">Random</button>
-      <button type="button" id="btn-reset-item-icon" class="notion-pop-text-btn danger">Remove</button>
-    </div>
-    <input type="text" id="item-icon-search" class="notion-pop-search" placeholder="Filter emoji or brand (e.g. lock, github, card)...">
-    <div id="item-icon-grid" class="notion-icon-grid"></div>
-  </div>
-
-  <!-- FLOATING NOTION COVER PICKER POPOVER -->
-  <div id="notion-cover-popover" class="notion-floating-popover notion-cover-popover hidden" role="dialog" aria-label="Choose page cover">
-    <div class="notion-pop-header">
-      <span>Choose Cover</span>
-      <button type="button" id="btn-clear-cover-pop" class="notion-pop-text-btn danger">Remove</button>
-    </div>
-    <div id="notion-cover-grid" class="notion-cover-grid"></div>
-  </div>
-
-  <!-- FLOATING NOTION LINKED PAGE PICKER -->
-  <div id="linked-item-popover" class="linked-item-popover hidden" role="dialog" aria-label="Link vault item">
-    <div class="linked-popover-head">
-      <span>Link Vault Page</span>
-      <button type="button" id="btn-close-linked-popover" class="btn-icon" style="width:22px; height:22px; font-size:0.75rem;" title="Close">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-    <input type="text" id="linked-item-search" placeholder="Search logins, cards, banks, notes..." autocomplete="off">
-    <div id="linked-item-list" class="linked-item-list"></div>
-  </div>
-
-  <!-- FLOATING NOTION ADD PROPERTY POPOVER -->
-  <div id="notion-property-popover" class="notion-floating-popover notion-property-popover hidden" role="menu" aria-label="Add property">
-    <input type="text" id="notion-property-search" class="notion-pop-search" placeholder="Search property type...">
-    <div id="notion-property-options" class="notion-pop-list"></div>
-  </div>
-
-  <!-- FLOATING NOTION CATEGORY PICKER POPOVER -->
-  <div id="notion-category-popover" class="notion-floating-popover notion-category-popover hidden" role="menu" aria-label="Choose category"></div>
-
-  <!-- FLOATING NOTION TAGS MULTI-SELECT POPOVER -->
-  <div id="notion-tags-popover" class="notion-floating-popover notion-tags-popover hidden" role="dialog" aria-label="Manage tags">
-    <div class="notion-tags-pop-input-row">
-      <input type="text" id="notion-tag-new-input" class="notion-pop-search" placeholder="Search or create a label...">
-      <button type="button" id="btn-notion-tag-create" class="notion-pop-create-btn">Add</button>
-    </div>
-    <div id="notion-tags-options" class="notion-pop-list"></div>
-  </div>
-
-  <!-- FLOATING NOTION PAGE STYLE / ACTIONS (•••) POPOVER -->
-  <div id="notion-page-menu-popover" class="notion-floating-popover notion-page-menu-popover hidden" role="menu"></div>
-
-  <!-- FLOATING NOTION SLASH COMMAND MENU (/) -->
-  <div id="notion-slash-menu" class="notion-floating-popover notion-slash-menu hidden" role="listbox" aria-label="Slash commands"></div>
-
-  <!-- FLOATING NOTION BLOCK ACTION MENU (⋮⋮) -->
-  <div id="notion-block-menu" class="notion-floating-popover notion-block-menu hidden" role="menu" aria-label="Block options"></div>
-
-  <!-- NOTION QUICK FIND / COMMAND PALETTE MODAL (CTRL+K) -->
-  <div id="notion-quick-find-overlay" class="notion-quick-find-overlay hidden" role="dialog" aria-modal="true" aria-label="Quick Find">
-    <div class="notion-quick-find-dialog">
-      <div class="notion-qf-search-row">
-        <i class="fa-solid fa-magnifying-glass"></i>
-        <input type="text" id="notion-qf-input" placeholder="Search pages, commands, or jump anywhere..." autocomplete="off">
-        <kbd class="kbd-chip">ESC</kbd>
-      </div>
-      <div id="notion-qf-results" class="notion-qf-results"></div>
-      <div class="notion-qf-footer">
-        <span><kbd>↑↓</kbd> Navigate</span>
-        <span><kbd>Enter</kbd> Open</span>
-        <span><kbd>Ctrl+K</kbd> Toggle</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- FLOATING NOTION TEXT SELECTION TOOLBAR -->
-  <div id="notion-selection-toolbar" class="notion-selection-toolbar hidden" role="toolbar" aria-label="Text formatting">
-    <button type="button" class="notion-sel-btn" data-fmt="bold" title="Bold (**text**)"><strong>B</strong></button>
-    <button type="button" class="notion-sel-btn" data-fmt="italic" title="Italic (*text*)"><em>I</em></button>
-    <button type="button" class="notion-sel-btn" data-fmt="strike" title="Strikethrough (~~text~~)"><s>S</s></button>
-    <button type="button" class="notion-sel-btn" data-fmt="code" title="Inline Code (`text`)"><code>&lt;/&gt;</code></button>
-    <button type="button" class="notion-sel-btn" data-fmt="highlight" title="Highlight">{H}</button>
-    <button type="button" class="notion-sel-btn" data-fmt="mention" title="Link Page (@)">@</button>
-  </div>
-
-  <!-- FLOATING NOTION SIDEBAR NODE MENU (•••) -->
-  <div id="notion-sidebar-menu" class="notion-floating-popover notion-sidebar-menu hidden" role="menu"></div>
-
-  <!-- FLOATING NOTION STATUS / SELECT / MULTI-SELECT OPTION PICKER -->
-  <div id="notion-option-popover" class="notion-floating-popover notion-option-popover hidden" role="listbox" aria-label="Select option"></div>
-
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1270,7 +1218,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612171415"></script>
+  <script src="app.js?v=202608090734"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
