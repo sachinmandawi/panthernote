@@ -6288,14 +6288,58 @@ html, body {
 .notion-row-gutter {
   position: absolute;
   left: 0;
-  top: 0.32rem;
+  top: 5px;
   width: 44px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
   opacity: 0.38;
   transition: opacity 0.15s ease;
+}
+
+.pn-modular-field .notion-row-gutter {
+  top: 1.95rem;
+}
+
+.pn-modular-field[data-field-key="customFields"] .notion-row-gutter,
+.pn-modular-field[data-field-key="linkedItems"] .notion-row-gutter,
+.pn-modular-field[data-field-key="tags"] .notion-row-gutter,
+.pn-modular-field[data-field-key="backupCodes"] .notion-row-gutter,
+.pn-modular-field[data-field-key="notes"] .notion-row-gutter {
+  top: 0.35rem;
+}
+
+.notion-block-row[data-block-type="heading1"] .notion-row-gutter {
+  top: 9px;
+}
+
+.notion-block-row[data-block-type="heading2"] .notion-row-gutter {
+  top: 7px;
+}
+
+.notion-block-row[data-block-type="heading3"] .notion-row-gutter,
+.notion-block-row[data-block-type="text"] .notion-row-gutter,
+.notion-block-row[data-block-type="checklist"] .notion-row-gutter,
+.notion-block-row[data-block-type="code"] .notion-row-gutter {
+  top: 5px;
+}
+
+.notion-block-row[data-block-type="toggle"] .notion-row-gutter {
+  top: 4px;
+}
+
+.notion-block-row[data-block-type="callout"] .notion-row-gutter {
+  top: 10px;
+}
+
+.notion-block-row[data-block-type="secret"] .notion-row-gutter {
+  top: 17px;
+}
+
+.notion-block-row[data-block-type="divider"] .notion-row-gutter {
+  top: 1px;
 }
 
 .pn-modular-field:hover .notion-row-gutter,
@@ -6307,8 +6351,8 @@ html, body {
 }
 
 .notion-gutter-btn {
-  width: 21px;
-  height: 24px;
+  width: 20px;
+  height: 22px;
   border-radius: 5px;
   background: transparent;
   border: none;
@@ -6316,7 +6360,8 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
+  line-height: 1;
   cursor: pointer;
   padding: 0;
   transition: background 0.12s ease, color 0.12s ease;
@@ -6413,14 +6458,15 @@ html, body {
 .notion-blocks-editor {
   display: flex;
   flex-direction: column;
-  gap: 0.28rem;
-  margin-top: 0.65rem;
+  gap: 2px;
+  margin-top: 0.45rem;
 }
 
 .notion-block-row {
-  padding-top: 0.18rem;
-  padding-bottom: 0.18rem;
-  border-radius: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  min-height: 28px;
+  border-radius: 6px;
   transition: background 0.12s ease;
 }
 
@@ -6440,25 +6486,27 @@ html, body {
 .notion-block-text-input {
   width: 100%;
   background: transparent !important;
-  border: 1px solid transparent !important;
-  border-radius: 6px;
-  padding: 0.34rem 0.4rem 0.34rem 0 !important;
+  border: none !important;
+  border-radius: 4px !important;
+  padding: 2px 4px 2px 0 !important;
   margin-left: 0 !important;
   color: var(--text-main) !important;
   font-family: inherit;
   font-size: 0.96rem;
-  line-height: 1.55;
-  min-height: 34px;
+  line-height: 22px;
+  min-height: 26px;
   resize: none;
   overflow: hidden;
   outline: none !important;
   box-sizing: border-box;
+  box-shadow: none !important;
 }
 
 .notion-block-text-input:focus {
-  background: rgba(255, 255, 255, 0.025) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  padding-left: 0.4rem !important;
+  background: transparent !important;
+  border: none !important;
+  padding-left: 0 !important;
+  box-shadow: none !important;
 }
 
 .notion-callout-box .notion-block-text-input,
@@ -6475,24 +6523,24 @@ html, body {
   font-weight: 800 !important;
   color: #ffffff !important;
   letter-spacing: -0.015em;
-  line-height: 1.35 !important;
-  min-height: 44px;
+  line-height: 32px !important;
+  min-height: 36px;
 }
 
 .notion-block-h2 {
   font-size: 1.25rem !important;
   font-weight: 700 !important;
   color: #f8fafc !important;
-  line-height: 1.35 !important;
-  min-height: 38px;
+  line-height: 28px !important;
+  min-height: 32px;
 }
 
 .notion-block-h3 {
   font-size: 1.05rem !important;
   font-weight: 700 !important;
   color: #e2e8f0 !important;
-  line-height: 1.4 !important;
-  min-height: 34px;
+  line-height: 24px !important;
+  min-height: 28px;
 }
 
 /* Checklist Block */
@@ -6500,19 +6548,26 @@ html, body {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  padding: 0.15rem 0;
+  padding: 0;
+  min-height: 26px;
 }
 
 .notion-check-btn {
   width: 18px;
   height: 18px;
-  margin-top: 0.42rem;
+  margin-top: 4px;
   border-radius: 4px;
   border: 1.5px solid rgba(255, 255, 255, 0.35);
   background: transparent;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
   justify-content: center;
   font-size: 0.65rem;
   cursor: pointer;

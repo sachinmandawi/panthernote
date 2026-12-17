@@ -5798,7 +5798,7 @@
   function autoResizeNotionTextarea(el) {
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, 28)}px`;
+    el.style.height = `${Math.max(el.scrollHeight, 26)}px`;
   }
 
   function updateNotionPropPills() {
@@ -6402,6 +6402,7 @@
       row.className = `notion-block-row${isEmptyStarter ? ' is-empty-starter' : ''}`;
       row.dataset.blockIndex = String(idx);
       row.dataset.blockId = b.id;
+      row.dataset.blockType = b.type || 'text';
 
       row.innerHTML = `
         <div class="notion-row-gutter">
