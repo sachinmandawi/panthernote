@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612172210">
+  <link rel="stylesheet" href="styles.css?v=202612172310">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -554,7 +554,7 @@
           </div>
         </section>
 
-        <!-- ADD / EDIT ITEM VIEW -->
+        <!-- ADD / EDIT ITEM VIEW (NOTION BLANK CANVAS + MODULAR BLOCKS & VAULT FIELDS) -->
         <section id="view-item-edit" class="view-section">
           <div class="glass-panel preview-container item-edit-container">
             <div class="preview-header">
@@ -562,239 +562,399 @@
                 <button id="btn-item-edit-back" class="btn-icon preview-back-btn" title="Go back">
                   <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <h3 id="modal-item-title" class="preview-title">Add New Vault Item</h3>
+                <h3 id="modal-item-title" class="preview-title">New Page</h3>
               </div>
             </div>
 
-            <form id="item-form" class="item-edit-form">
+            <form id="item-form" class="item-edit-form" novalidate>
               <div class="modal-body item-edit-body">
                 <input type="hidden" id="item-id">
-                
-                <div class="form-row item-meta-row">
-                  <div class="form-group flex-1">
-                    <label for="item-type">Item Category</label>
-                    <select id="item-type" class="form-select">
-                      <option value="login">Login / Account</option>
-                      <option value="card">Debit Card</option>
-                      <option value="bank">Bank Account</option>
-                      <option value="note">Secure Note</option>
-                    </select>
-                  </div>
 
-                  <div class="form-group flex-1">
-                    <label for="item-title-input">Title <span style="color:#ef4444; font-weight:700;">*</span></label>
-                    <input type="text" id="item-title-input" required placeholder="e.g. Google, SBI, Netflix...">
-                  </div>
-
-                  <!-- CARD ICON PICKER -->
-                  <div class="form-group item-icon-picker-group">
-                    <label>Card Icon</label>
-                    <button type="button" id="btn-choose-item-icon" class="btn item-icon-trigger-btn">
-                      <span id="item-icon-preview" style="display:flex; align-items:center; font-size:1.05rem; color:inherit;"><i class="fa-solid fa-globe" style="color:var(--accent-purple);"></i></span>
-                      <span id="item-icon-label" style="flex:1; text-align:left; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.8rem;">Auto</span>
-                      <i class="fa-solid fa-chevron-down" style="font-size:0.65rem; color:var(--text-muted);"></i>
-                    </button>
-                    <input type="hidden" id="item-icon" value="">
-
-                    <!-- ITEM ICON POPOVER -->
-                    <div id="item-icon-popover" class="card-dropdown-menu hidden item-icon-popover">
-                      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.5rem;">
-                        <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Choose Logo / Icon</span>
-                        <button type="button" id="btn-reset-item-icon" style="background:transparent; border:none; color:var(--accent-purple); font-size:0.72rem; font-weight:600; cursor:pointer;">Auto</button>
-                      </div>
-                      <input type="text" id="item-icon-search" placeholder="Search brands (e.g. github, google, instagram)..." style="width:100%; box-sizing:border-box; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:0.35rem 0.6rem; color:#fff; font-size:0.78rem; margin-bottom:0.5rem; outline:none;">
-                      
-                      <div id="item-icon-grid" style="display:grid; grid-template-columns:repeat(6, 1fr); gap:0.3rem; max-height:210px; overflow-y:auto; overflow-x:hidden; padding-right:0.2rem; box-sizing:border-box;">
-                        <!-- Dynamically rendered icons -->
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Login specific fields -->
-                <div id="fields-login" class="category-fields">
-                  <div class="form-row">
-                    <div class="form-group flex-1">
-                      <label for="item-username">Username</label>
-                      <input type="text" id="item-username" placeholder="e.g. johndoe">
+                <div class="notion-page-canvas" id="notion-page-canvas">
+                  <!-- Top Slim Notion Property Bar (Aligned to exact content baseline) -->
+                  <div class="notion-page-props-bar notion-canvas-content">
+                    <div class="notion-prop-category-wrap">
+                      <select id="item-type" class="form-select" aria-label="Item Category">
+                        <option value="login">Login / Account</option>
+                        <option value="card">Debit Card</option>
+                        <option value="bank">Bank Account</option>
+                        <option value="note">Secure Note</option>
+                      </select>
                     </div>
 
-                    <div class="form-group flex-1">
-                      <label for="item-email">Email</label>
-                      <input type="email" id="item-email" placeholder="name@example.com">
-                    </div>
-                  </div>
-
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-mobile">Mobile Number</label>
-                      <input type="tel" id="item-mobile" placeholder="+1 234 567 8900">
-                    </div>
-                  </div>
-
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-password">Password</label>
-                      <div class="password-input-wrapper has-gen">
-                        <input type="password" id="item-password" placeholder="Enter or generate...">
-                        <button type="button" class="btn-icon toggle-pass" data-target="item-password" title="Show/Hide">
-                          <i class="fa-regular fa-eye"></i>
-                        </button>
-                        <button type="button" id="btn-modal-gen" class="btn-icon" title="Generate Password">
-                          <i class="fa-solid fa-wand-magic-sparkles"></i>
-                        </button>
-                      </div>
-                      <div class="strength-bar-container" style="height: 4px; background: rgba(255,255,255,0.08); border-radius: 99px; margin-top: 0.35rem; overflow: hidden;">
-                        <div id="item-strength-bar" class="strength-bar" style="height: 100%; width: 0%; transition: all 0.2s ease;"></div>
-                      </div>
-                    </div>
-
-                    <div class="form-group flex-1">
-                      <label for="item-totp">2FA Key <span class="sub-text">(TOTP)</span></label>
-                      <input type="text" id="item-totp" placeholder="e.g. JBSWY3DPEHPK3PXP" autocomplete="off" style="font-family:var(--font-mono); text-transform:uppercase;">
-                    </div>
-                  </div>
-
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-backup-codes">2FA Backup / Recovery Codes <span class="sub-text">(Optional, one per line)</span></label>
-                      <textarea id="item-backup-codes" class="auto-expand" placeholder="e.g. 1234-5678&#10;9012-3456" rows="3" style="font-family:var(--font-mono); resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
-                    </div>
-                  </div>
-
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-url">Website URL</label>
-                      <input type="url" id="item-url" placeholder="https://example.com">
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Card specific fields (Debit Card) -->
-                <div id="fields-card" class="category-fields hidden">
-                  <div class="form-row">
-                    <div class="form-group flex-1">
-                      <label for="item-cardholder">Cardholder Name</label>
-                      <input type="text" id="item-cardholder" placeholder="John Doe">
-                    </div>
-                    <div class="form-group flex-1">
-                      <label for="item-cardnumber">Card Number</label>
-                      <input type="text" id="item-cardnumber" placeholder="4532 •••• •••• 8901">
-                    </div>
-                  </div>
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-exp">Expiry (MM/YY)</label>
-                      <input type="text" id="item-exp" placeholder="12/28">
-                    </div>
-                    <div class="form-group flex-1">
-                      <label for="item-cvv">CVV / CVC</label>
-                      <input type="password" id="item-cvv" placeholder="123">
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Bank Account specific fields -->
-                <div id="fields-bank" class="category-fields hidden">
-                  <div class="form-row">
-                    <div class="form-group flex-1">
-                      <label for="item-bankname">Bank Name</label>
-                      <input type="text" id="item-bankname" placeholder="e.g. SBI, HDFC...">
-                    </div>
-                    <div class="form-group flex-1">
-                      <label for="item-accountno">Account Number</label>
-                      <input type="text" id="item-accountno" placeholder="38492019481">
-                    </div>
-                  </div>
-                  <div class="form-row mt-2">
-                    <div class="form-group flex-1">
-                      <label for="item-ifsc">IFSC Code</label>
-                      <input type="text" id="item-ifsc" placeholder="SBIN0001234">
-                    </div>
-                    <div class="form-group flex-1">
-                      <label for="item-pin">ATM / UPI PIN</label>
-                      <input type="password" id="item-pin" placeholder="••••">
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Note specific fields -->
-                <div id="fields-note" class="category-fields hidden">
-                  <div class="form-group">
-                    <label for="item-notes">Secure Note Content <span class="sub-text">(Type <code class="mention-hint-key">@</code> to link any item)</span></label>
-                    <textarea id="item-notes" class="auto-expand" rows="4" placeholder="Write sensitive notes, recovery codes, SSH keys... Type @ to mention an item" style="resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
-                  </div>
-                </div>
-
-                <!-- CUSTOM FIELDS DYNAMIC CONTAINER -->
-                <div id="custom-fields-wrapper" class="form-group mt-2">
-                  <label>Custom Fields <span class="sub-text">(e.g. PIN, Security Q&amp;A, or type <code class="mention-hint-key">@</code> to link items)</span></label>
-                  <div id="custom-fields-container" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;">
-                    <!-- Dynamic rows will be injected here -->
-                  </div>
-                  <button type="button" id="btn-add-custom-field" class="btn btn-secondary btn-sm" style="align-self: flex-start; padding: 0.4rem 0.8rem; font-size: 0.75rem;">
-                    <i class="fa-solid fa-plus"></i> Add Custom Field
-                  </button>
-                </div>
-
-                <!-- LINKED ITEMS (@MENTION CROSS-LINKING) -->
-                <div id="linked-items-card" class="form-group mt-3 linked-items-card">
-                  <div class="linked-items-header">
-                    <label style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
-                      <i class="fa-solid fa-link" style="color: var(--accent-cyan);"></i> Linked Items <span class="sub-text">(@Mention Relations)</span>
-                    </label>
-                    <div class="linked-picker-wrapper" style="position: relative;">
-                      <button type="button" id="btn-open-linked-item-picker" class="btn btn-secondary btn-sm linked-add-btn">
-                        <i class="fa-solid fa-at"></i> Link Item
+                    <div class="item-icon-picker-group notion-icon-pill-wrap">
+                      <button type="button" id="btn-choose-item-icon" class="notion-prop-pill" title="Choose Icon">
+                        <span id="item-icon-preview" style="display:flex; align-items:center; font-size:0.95rem; color:inherit;"><i class="fa-solid fa-icons" style="color:var(--accent-purple);"></i></span>
+                        <span id="item-icon-label">Auto Icon</span>
+                        <i class="fa-solid fa-chevron-down" style="font-size:0.6rem; color:var(--text-muted);"></i>
                       </button>
-                      <div id="linked-item-popover" class="linked-item-popover hidden">
-                        <div class="linked-popover-head">
-                          <span>Link Vault Item</span>
-                          <button type="button" id="btn-close-linked-popover" class="btn-icon" style="width:22px; height:22px; font-size:0.75rem;" title="Close">
-                            <i class="fa-solid fa-xmark"></i>
+                      <input type="hidden" id="item-icon" value="">
+
+                      <!-- ITEM ICON POPOVER -->
+                      <div id="item-icon-popover" class="card-dropdown-menu hidden item-icon-popover">
+                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.5rem;">
+                          <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Choose Logo / Icon</span>
+                          <button type="button" id="btn-reset-item-icon" style="background:transparent; border:none; color:var(--accent-purple); font-size:0.72rem; font-weight:600; cursor:pointer;">Auto</button>
+                        </div>
+                        <input type="text" id="item-icon-search" placeholder="Search brands (e.g. github, google, instagram)..." style="width:100%; box-sizing:border-box; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:0.35rem 0.6rem; color:#fff; font-size:0.78rem; margin-bottom:0.5rem; outline:none;">
+                        <div id="item-icon-grid" style="display:grid; grid-template-columns:repeat(6, 1fr); gap:0.3rem; max-height:210px; overflow-y:auto; overflow-x:hidden; padding-right:0.2rem; box-sizing:border-box;"></div>
+                      </div>
+                    </div>
+
+                    <button type="button" id="btn-notion-toggle-labels" class="notion-prop-pill" title="Add or Manage Labels">
+                      <i class="fa-solid fa-tags" style="color:var(--accent-purple);"></i>
+                      <span id="notion-prop-labels-text">Add Labels</span>
+                    </button>
+
+                    <button type="button" id="btn-notion-toggle-links" class="notion-prop-pill" title="Link Vault Item">
+                      <i class="fa-solid fa-at" style="color:var(--accent-cyan);"></i>
+                      <span id="notion-prop-links-text">Link Item</span>
+                    </button>
+                  </div>
+
+                  <!-- Borderless Notion Page Title -->
+                  <div class="notion-title-wrap notion-canvas-content">
+                    <input type="text" id="item-title-input" class="notion-page-title-input" required placeholder="Untitled" autocomplete="off">
+                  </div>
+
+                  <!-- Modular Vault Fields Stage (Each added on demand or auto-shown when filled) -->
+                  <div id="modular-fields-stage" class="modular-fields-stage">
+                    <div class="pn-modular-field hidden" data-field-key="username">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="username" title="Remove Username"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-username"><i class="fa-regular fa-user"></i> Username</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="username" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-username" placeholder="e.g. johndoe">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="email">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="email" title="Remove Email"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-email"><i class="fa-regular fa-envelope"></i> Email</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="email" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="email" id="item-email" placeholder="name@example.com">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="mobile">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="mobile" title="Remove Mobile Number"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-mobile"><i class="fa-solid fa-mobile-screen"></i> Mobile Number</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="mobile" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="tel" id="item-mobile" placeholder="+91 98765 43210">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="password">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="password" title="Remove Password"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-password"><i class="fa-solid fa-key"></i> Password</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="password" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="password-input-wrapper has-gen">
+                          <input type="password" id="item-password" placeholder="Enter or generate...">
+                          <button type="button" class="btn-icon toggle-pass" data-target="item-password" title="Show/Hide">
+                            <i class="fa-regular fa-eye"></i>
+                          </button>
+                          <button type="button" id="btn-modal-gen" class="btn-icon" title="Generate Password">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
                           </button>
                         </div>
-                        <input type="text" id="linked-item-search" placeholder="Search logins, cards, banks, notes..." autocomplete="off">
-                        <div id="linked-item-list" class="linked-item-list"></div>
+                        <div class="strength-bar-container" style="height: 4px; background: rgba(255,255,255,0.08); border-radius: 99px; margin-top: 0.35rem; overflow: hidden;">
+                          <div id="item-strength-bar" class="strength-bar" style="height: 100%; width: 0%; transition: all 0.2s ease;"></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="totp">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="totp" title="Remove 2FA Key"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-totp"><i class="fa-solid fa-shield-halved"></i> 2FA Key <span class="sub-text">(TOTP)</span></label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="totp" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-totp" placeholder="e.g. JBSWY3DPEHPK3PXP" autocomplete="off" style="font-family:var(--font-mono); text-transform:uppercase;">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="backupCodes">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="backupCodes" title="Remove Backup Codes"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-backup-codes"><i class="fa-solid fa-life-ring"></i> 2FA Backup / Recovery Codes <span class="sub-text">(One per line)</span></label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="backupCodes" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <textarea id="item-backup-codes" class="auto-expand" placeholder="e.g. 1234-5678&#10;9012-3456" rows="3" style="font-family:var(--font-mono); resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="url">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="url" title="Remove Website URL"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-url"><i class="fa-solid fa-globe"></i> Website URL</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="url" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="url" id="item-url" placeholder="https://example.com">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="cardholder">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="cardholder" title="Remove Cardholder"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-cardholder"><i class="fa-regular fa-credit-card"></i> Cardholder Name</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="cardholder" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-cardholder" placeholder="John Doe">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="cardnumber">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="cardnumber" title="Remove Card Number"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-cardnumber"><i class="fa-solid fa-credit-card"></i> Card Number</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="cardnumber" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-cardnumber" placeholder="4532 •••• •••• 8901">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="exp">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="exp" title="Remove Expiry"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-exp"><i class="fa-regular fa-calendar"></i> Expiry (MM/YY)</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="exp" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-exp" placeholder="12/28">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="cvv">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="cvv" title="Remove CVV"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-cvv"><i class="fa-solid fa-lock"></i> CVV / CVC</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="cvv" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="password" id="item-cvv" placeholder="123">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="bankname">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="bankname" title="Remove Bank Name"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-bankname"><i class="fa-solid fa-building-columns"></i> Bank Name</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="bankname" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-bankname" placeholder="e.g. SBI, HDFC...">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="accountno">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="accountno" title="Remove Account Number"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-accountno"><i class="fa-solid fa-hashtag"></i> Account Number</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="accountno" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-accountno" placeholder="38492019481">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="ifsc">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="ifsc" title="Remove IFSC Code"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-ifsc"><i class="fa-solid fa-code-branch"></i> IFSC Code</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="ifsc" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="text" id="item-ifsc" placeholder="SBIN0001234">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="pin">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="pin" title="Remove PIN"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-pin"><i class="fa-solid fa-asterisk"></i> ATM / UPI PIN</label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="pin" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input type="password" id="item-pin" placeholder="••••">
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="notes">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="notes" title="Remove Note Box"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label for="item-notes"><i class="fa-regular fa-note-sticky"></i> Secure Note Content <span class="sub-text">(Type <code class="mention-hint-key">@</code> to link items)</span></label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="notes" title="Remove field"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <textarea id="item-notes" class="auto-expand" rows="3" placeholder="Write sensitive notes, recovery codes... Type @ to mention an item" style="resize:none; overflow:hidden; transition:height 0.1s ease;"></textarea>
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="customFields" id="custom-fields-wrapper">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="customFields" title="Remove Custom Fields"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner">
+                        <div class="pn-modular-field-head">
+                          <label><i class="fa-solid fa-sliders"></i> Custom Fields <span class="sub-text">(Type <code class="mention-hint-key">@</code> to link items)</span></label>
+                          <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="customFields" title="Remove section"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div id="custom-fields-container" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;"></div>
+                        <button type="button" id="btn-add-custom-field" class="btn btn-secondary btn-sm" style="align-self: flex-start; padding: 0.4rem 0.8rem; font-size: 0.75rem;">
+                          <i class="fa-solid fa-plus"></i> Add Custom Field
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="linkedItems" id="linked-items-card">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="linkedItems" title="Remove Linked Items"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner linked-items-card" style="margin:0;">
+                        <div class="linked-items-header">
+                          <label style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
+                            <i class="fa-solid fa-link" style="color: var(--accent-cyan);"></i> Linked Items <span class="sub-text">(@Mention Relations)</span>
+                          </label>
+                          <div style="display:flex; align-items:center; gap:0.35rem;">
+                            <div class="linked-picker-wrapper" style="position: relative;">
+                              <button type="button" id="btn-open-linked-item-picker" class="btn btn-secondary btn-sm linked-add-btn">
+                                <i class="fa-solid fa-at"></i> Link Item
+                              </button>
+                              <div id="linked-item-popover" class="linked-item-popover hidden">
+                                <div class="linked-popover-head">
+                                  <span>Link Vault Item</span>
+                                  <button type="button" id="btn-close-linked-popover" class="btn-icon" style="width:22px; height:22px; font-size:0.75rem;" title="Close">
+                                    <i class="fa-solid fa-xmark"></i>
+                                  </button>
+                                </div>
+                                <input type="text" id="linked-item-search" placeholder="Search logins, cards, banks, notes..." autocomplete="off">
+                                <div id="linked-item-list" class="linked-item-list"></div>
+                              </div>
+                            </div>
+                            <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="linkedItems" title="Remove section"><i class="fa-solid fa-xmark"></i></button>
+                          </div>
+                        </div>
+                        <div id="linked-items-chips" class="linked-items-chips">
+                          <span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="pn-modular-field hidden" data-field-key="tags">
+                      <div class="notion-row-gutter">
+                        <button type="button" class="notion-gutter-btn btn-gutter-add-field" title="Add below"><i class="fa-solid fa-plus"></i></button>
+                        <button type="button" class="notion-gutter-btn btn-remove-modular-field" data-remove-field="tags" title="Remove Labels"><i class="fa-solid fa-xmark"></i></button>
+                      </div>
+                      <div class="pn-modular-field-inner item-tags-card" style="margin:0;">
+                        <div class="item-tags-header">
+                          <label for="item-tags" style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
+                            <i class="fa-solid fa-tags" style="color: var(--accent-purple);"></i> Item Labels / Tags
+                          </label>
+                          <div style="display:flex; align-items:center; gap:0.45rem;">
+                            <span class="hide-mobile" style="font-size: 0.72rem; color: var(--text-dim); font-weight: 400;">Select existing or type new</span>
+                            <button type="button" class="pn-field-remove-mobile btn-remove-modular-field" data-remove-field="tags" title="Remove labels"><i class="fa-solid fa-xmark"></i></button>
+                          </div>
+                        </div>
+                        <div class="item-tags-input-row">
+                          <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)...">
+                          <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary item-tags-add-btn">
+                            <i class="fa-solid fa-plus"></i> Add Label
+                          </button>
+                        </div>
+                        <div>
+                          <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;">
+                            <i class="fa-solid fa-list-check"></i> Assign Existing Labels (Click to toggle)
+                          </div>
+                          <div id="inline-form-labels-container" style="display: flex; flex-wrap: wrap; gap: 0.45rem; min-height: 32px; align-items: center;"></div>
+                        </div>
                       </div>
                     </div>
                   </div>
-                  <div id="linked-items-chips" class="linked-items-chips">
-                    <span class="linked-empty-hint">No linked items yet. Link related cards, logins, or notes.</span>
-                  </div>
-                </div>
 
-                <!-- CUSTOM TAGS / LABELS FIELD (INLINE MANAGEMENT) -->
-                <div class="form-group mt-3 item-tags-card">
-                  <div class="item-tags-header">
-                    <label for="item-tags" style="font-size: 0.82rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 0.4rem; margin:0;">
-                      <i class="fa-solid fa-tags" style="color: var(--accent-purple);"></i> Item Labels / Tags
-                    </label>
-                    <span style="font-size: 0.72rem; color: var(--text-dim); font-weight: 400;">Select existing or type new</span>
-                  </div>
-                  
-                  <div class="item-tags-input-row">
-                    <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)...">
-                    <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary item-tags-add-btn">
-                      <i class="fa-solid fa-plus"></i> Add Label
+                  <!-- Notion Reorderable Content Blocks Canvas -->
+                  <div id="notion-blocks-editor" class="notion-blocks-editor"></div>
+
+                  <!-- Clean Unified + Trigger Row (Aligned with Title & Canvas Content) -->
+                  <div class="notion-add-bar notion-canvas-content" id="notion-add-bar">
+                    <button type="button" id="btn-notion-add-trigger" class="notion-add-trigger-btn">
+                      <i class="fa-solid fa-plus"></i>
+                      <span>Add block or vault field</span>
+                      <kbd class="notion-slash-kbd">/</kbd>
                     </button>
-                  </div>
-
-                  <div>
-                    <div style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;">
-                      <i class="fa-solid fa-list-check"></i> Assign Existing Labels (Click to toggle)
-                    </div>
-                    <div id="inline-form-labels-container" style="display: flex; flex-wrap: wrap; gap: 0.45rem; min-height: 32px; align-items: center;">
-                      <!-- Dynamically populated label checkmark pills -->
-                    </div>
+                    <span class="notion-empty-hint-sub" id="notion-empty-hint-sub">Type <kbd>/</kbd> on any empty line or click <strong>+</strong> to insert Text, Headings, Checklist, Code, Secret Row, Toggle, Callout, Divider & Vault fields</span>
                   </div>
                 </div>
-
               </div>
 
-              <div class="modal-footer" style="justify-content: flex-end; padding-top:1.5rem; border-top: 1px solid var(--border-color); display:flex; gap: 0.75rem;">
-                <button type="button" id="btn-item-edit-cancel" style="background:transparent; border:1px solid var(--border-color); color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:500; padding:0.4rem 0.85rem; border-radius:var(--radius-md); transition: all 0.2s;">Cancel</button>
-                <button type="submit" style="background:var(--accent-purple); border:none; color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:0.4rem; padding: 0.4rem 0.85rem; border-radius:var(--radius-md); transition: all 0.2s;">
+              <div class="modal-footer notion-edit-footer">
+                <button type="button" id="btn-item-edit-cancel" style="background:transparent; border:1px solid var(--border-color); color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:500; padding:0.45rem 0.95rem; border-radius:var(--radius-md); transition: all 0.2s;">Cancel</button>
+                <button type="submit" style="background:var(--accent-purple); border:none; color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:0.4rem; padding: 0.45rem 1rem; border-radius:var(--radius-md); transition: all 0.2s;">
                   <i class="fa-solid fa-floppy-disk"></i> Save Item
                 </button>
               </div>
@@ -1383,6 +1543,20 @@
     </div>
   </div>
 
+  <!-- NOTION UNIFIED + / SLASH BLOCK & FIELD MENU -->
+  <div id="notion-block-menu" class="notion-block-menu hidden" role="dialog" aria-label="Insert block or field">
+    <div class="notion-block-menu-search-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" id="notion-menu-search" class="notion-menu-search-input" placeholder="Search blocks or vault fields..." autocomplete="off">
+    </div>
+    <div id="notion-block-menu-list" class="notion-block-menu-list"></div>
+  </div>
+
+  <!-- NOTION SIX-DOT BLOCK ACTIONS MENU (TURN INTO / DUPLICATE / MOVE / DELETE) -->
+  <div id="notion-block-context-menu" class="notion-block-context-menu hidden" role="dialog" aria-label="Block options">
+    <div id="notion-block-context-content"></div>
+  </div>
+
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1390,7 +1564,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612172210"></script>
+  <script src="app.js?v=202612172310"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
