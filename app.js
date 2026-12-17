@@ -2248,6 +2248,23 @@
     });
   }
 
+  function formatInlineMarkdownSegment(rawPlain) {
+    if (!rawPlain) return '';
+    let html = escapeHtml(rawPlain);
+    const codeTokens = [];
+    html = html.replace(/`([^`\n]+)`/g, (_, inner) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code class="pn-inline-code">${inner}</code>`);
+      return `\u0000PNCODE${idx}\u0000`;
+    });
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="pn-inline-bold">$1</strong>');
+    html = html.replace(/==([^=\n]+)==/g, '<mark class="pn-inline-mark">$1</mark>');
+    html = html.replace(/~~([^~\n]+)~~/g, '<del class="pn-inline-strike">$1</del>');
+    html = html.replace(/(^|[^\*])\*([^*\n]+)\*(?!\*)/g, '$1<em class="pn-inline-italic">$2</em>');
+    html = html.replace(/\u0000PNCODE(\d+)\u0000/g, (_, idxStr) => codeTokens[Number(idxStr)] || '');
+    return html;
+  }
+
   function formatRichTextWithMentions(rawText, isShared = false) {
     if (!rawText) return '';
     const str = String(rawText);
@@ -2258,7 +2275,7 @@
 
     while ((match = tokenRegex.exec(str)) !== null) {
       if (match.index > lastIdx) {
-        out += escapeHtml(str.slice(lastIdx, match.index));
+        out += formatInlineMarkdownSegment(str.slice(lastIdx, match.index));
       }
       const token = match[0];
       if (token.startsWith('@[')) {
@@ -2283,7 +2300,7 @@
     }
 
     if (lastIdx < str.length) {
-      out += escapeHtml(str.slice(lastIdx));
+      out += formatInlineMarkdownSegment(str.slice(lastIdx));
     }
     return out;
   }
@@ -6391,6 +6408,149 @@
     return `<textarea rows="1" class="notion-block-text-input notion-mention-input" data-block-field="content" placeholder="${starterPh}">${escapeHtml(b.content || '')}</textarea>`;
   }
 
+  // --- INLINE FLOATING TEXT FORMAT TOOLBAR (#4) ---
+  const INLINE_FORMAT_MARKERS = {
+    bold: '**',
+    italic: '*',
+    strike: '~~',
+    code: '`',
+    highlight: '=='
+  };
+
+  const formatToolbarState = {
+    inputEl: null,
+    start: 0,
+    end: 0
+  };
+
+  function isSelectionFormatted(val, start, end, fmtKey) {
+    const marker = INLINE_FORMAT_MARKERS[fmtKey];
+    if (!marker || end <= start) return false;
+    const sel = val.slice(start, end);
+    const before = val.slice(0, start);
+    const after = val.slice(end);
+    const mLen = marker.length;
+
+    if (fmtKey === 'italic') {
+      const innerMatch = sel.startsWith('*') && sel.endsWith('*') && !sel.startsWith('**') && !sel.endsWith('**') && sel.length >= 2;
+      const outerMatch = before.endsWith('*') && !before.endsWith('**') && after.startsWith('*') && !after.endsWith('**');
+      return innerMatch || outerMatch;
+    }
+
+    const inner = sel.length >= mLen * 2 && sel.startsWith(marker) && sel.endsWith(marker);
+    const outer = before.endsWith(marker) && after.startsWith(marker);
+    return inner || outer;
+  }
+
+  function updateFormatToolbarButtons(val, start, end) {
+    const bar = document.getElementById('notion-format-toolbar');
+    if (!bar) return;
+    bar.querySelectorAll('.notion-fmt-btn[data-fmt]').forEach(btn => {
+      const active = isSelectionFormatted(val, start, end, btn.dataset.fmt);
+      btn.classList.toggle('is-active', active);
+    });
+  }
+
+  function closeFormatToolbar() {
+    const bar = document.getElementById('notion-format-toolbar');
+    if (bar) bar.classList.add('hidden');
+    formatToolbarState.inputEl = null;
+    formatToolbarState.start = 0;
+    formatToolbarState.end = 0;
+  }
+
+  function checkSelectionFormatToolbar(el) {
+    const bar = document.getElementById('notion-format-toolbar');
+    if (!bar || !el || typeof el.selectionStart !== 'number') {
+      closeFormatToolbar();
+      return;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    if (end <= start || !(el.value || '').slice(start, end).trim()) {
+      closeFormatToolbar();
+      return;
+    }
+
+    formatToolbarState.inputEl = el;
+    formatToolbarState.start = start;
+    formatToolbarState.end = end;
+    updateFormatToolbarButtons(el.value || '', start, end);
+
+    bar.classList.remove('hidden');
+    const caretRect = getCaretAnchorRect(el);
+    const elRect = el.getBoundingClientRect();
+    const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+    const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+
+    const barW = bar.offsetWidth || 184;
+    const barH = bar.offsetHeight || 38;
+    let left = Math.min(elRect.left + 12, caretRect.left);
+    if (left + barW > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - barW - 12);
+    }
+    left = Math.max(12, left);
+
+    let top = caretRect.top - barH - 8;
+    if (top < topBound) {
+      top = Math.min(window.innerHeight - barH - 12, caretRect.bottom + 8);
+    }
+    bar.style.left = `${Math.round(left)}px`;
+    bar.style.top = `${Math.round(top)}px`;
+  }
+
+  function applyInlineFormatToInput(el, start, end, fmtKey) {
+    const marker = INLINE_FORMAT_MARKERS[fmtKey];
+    if (!el || !marker) return;
+
+    const val = el.value || '';
+    const before = val.slice(0, start);
+    const sel = val.slice(start, end);
+    const after = val.slice(end);
+    const mLen = marker.length;
+
+    let nextVal = val;
+    let nextStart = start;
+    let nextEnd = end;
+
+    const innerWrapped = fmtKey === 'italic'
+      ? (sel.startsWith('*') && sel.endsWith('*') && !sel.startsWith('**') && !sel.endsWith('**') && sel.length >= 2)
+      : (sel.length >= mLen * 2 && sel.startsWith(marker) && sel.endsWith(marker));
+    const outerWrapped = fmtKey === 'italic'
+      ? (before.endsWith('*') && !before.endsWith('**') && after.startsWith('*') && !after.endsWith('**'))
+      : (before.endsWith(marker) && after.startsWith(marker));
+
+    if (innerWrapped) {
+      const stripped = sel.slice(mLen, sel.length - mLen);
+      nextVal = before + stripped + after;
+      nextStart = start;
+      nextEnd = start + stripped.length;
+    } else if (outerWrapped) {
+      nextVal = before.slice(0, before.length - mLen) + sel + after.slice(mLen);
+      nextStart = start - mLen;
+      nextEnd = end - mLen;
+    } else {
+      const placeholder = sel.length > 0 ? sel : fmtKey;
+      nextVal = before + marker + placeholder + marker + after;
+      nextStart = start + mLen;
+      nextEnd = start + mLen + placeholder.length;
+    }
+
+    el.value = nextVal;
+    el.focus({ preventScroll: true });
+    if (typeof el.setSelectionRange === 'function') {
+      el.setSelectionRange(nextStart, nextEnd);
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    formatToolbarState.start = nextStart;
+    formatToolbarState.end = nextEnd;
+    if (nextEnd > nextStart) {
+      checkSelectionFormatToolbar(el);
+    } else {
+      closeFormatToolbar();
+    }
+  }
+
   function renderNotionBlocksEditor() {
     const container = document.getElementById('notion-blocks-editor');
     if (!container) return;
@@ -6525,10 +6685,45 @@
         fieldEl.addEventListener('click', () => {
           if (fieldEl.classList.contains('notion-mention-input')) {
             checkSlashTriggerOnBlock(fieldEl, idx) || handleMentionInputCheck(fieldEl);
+            checkSelectionFormatToolbar(fieldEl);
           }
         });
 
+        fieldEl.addEventListener('keyup', (e) => {
+          if (fieldEl.classList.contains('notion-mention-input')) {
+            checkSelectionFormatToolbar(fieldEl);
+          }
+        });
+
+        fieldEl.addEventListener('select', () => {
+          if (fieldEl.classList.contains('notion-mention-input')) {
+            checkSelectionFormatToolbar(fieldEl);
+          }
+        });
+
+        fieldEl.addEventListener('touchend', () => {
+          if (fieldEl.classList.contains('notion-mention-input')) {
+            setTimeout(() => checkSelectionFormatToolbar(fieldEl), 60);
+          }
+        }, { passive: true });
+
+        fieldEl.addEventListener('blur', () => {
+          setTimeout(() => {
+            if (document.activeElement !== fieldEl) closeFormatToolbar();
+          }, 160);
+        });
+
         fieldEl.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && fieldEl.classList.contains('notion-mention-input')) {
+            const lk = e.key.toLowerCase();
+            if (lk === 'b' || lk === 'i' || lk === 'e') {
+              e.preventDefault();
+              const fmtMap = { b: 'bold', i: 'italic', e: 'code' };
+              applyInlineFormatToInput(fieldEl, fieldEl.selectionStart || 0, fieldEl.selectionEnd || 0, fmtMap[lk]);
+              return;
+            }
+          }
+
           const mentionPop = document.getElementById('mention-autocomplete-popover');
           if (mentionPop && !mentionPop.classList.contains('hidden')) {
             return;
@@ -8121,7 +8316,290 @@
           !e.target.closest('.btn-mobile-block-menu')) {
         closeNotionBlockContextMenu();
       }
+      if (!e.target.closest('#notion-format-toolbar') &&
+          e.target !== DOM.itemNotes &&
+          !e.target.classList?.contains('notion-mention-input')) {
+        closeFormatToolbar();
+      }
     });
+
+    const formatToolbarEl = document.getElementById('notion-format-toolbar');
+    if (formatToolbarEl) {
+      formatToolbarEl.querySelectorAll('.notion-fmt-btn[data-fmt]').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const targetEl = formatToolbarState.inputEl;
+          if (!targetEl) return;
+          applyInlineFormatToInput(targetEl, formatToolbarState.start, formatToolbarState.end, btn.dataset.fmt);
+        });
+      });
+    }
+
+    // --- COMMAND PALETTE / QUICK SWITCHER (CTRL + K) (#2) ---
+    const cmdOverlay = document.getElementById('command-palette-overlay');
+    const cmdInput = document.getElementById('cmd-palette-input');
+    const cmdResultsEl = document.getElementById('cmd-palette-results');
+    const btnOpenCmdPalette = document.getElementById('btn-open-command-palette');
+
+    const cmdPaletteState = {
+      isOpen: false,
+      activeIdx: 0,
+      entries: []
+    };
+
+    const CMD_NAV_SHORTCUTS = [
+      { kind: 'action', id: 'new-page', title: 'New Blank Page', sub: 'Create a blank Notion page / vault item', icon: 'fa-solid fa-plus', run: () => openAddModal() },
+      { kind: 'action', id: 'cat-all', title: 'All Items (Home)', sub: 'View all vault items', icon: 'fa-solid fa-vault', run: () => goHomeVault() },
+      { kind: 'action', id: 'cat-login', title: 'Logins & Passwords', sub: 'Switch to Login accounts', icon: 'fa-solid fa-globe', run: () => document.querySelector('.nav-item[data-category="login"]')?.click() },
+      { kind: 'action', id: 'cat-card', title: 'Debit Cards', sub: 'Switch to stored cards', icon: 'fa-regular fa-credit-card', run: () => document.querySelector('.nav-item[data-category="card"]')?.click() },
+      { kind: 'action', id: 'cat-bank', title: 'Bank Accounts', sub: 'Switch to bank details', icon: 'fa-solid fa-building-columns', run: () => document.querySelector('.nav-item[data-category="bank"]')?.click() },
+      { kind: 'action', id: 'cat-note', title: 'Secure Notes', sub: 'Switch to encrypted notes & block pages', icon: 'fa-regular fa-note-sticky', run: () => document.querySelector('.nav-item[data-category="note"]')?.click() },
+      { kind: 'action', id: 'view-auth', title: '2FA Authenticator', sub: 'Live 30-second TOTP codes', icon: 'fa-solid fa-shield-halved', run: () => DOM.navAuth?.click() },
+      { kind: 'action', id: 'view-gen', title: 'Password Generator', sub: 'Generate strong random password', icon: 'fa-solid fa-wand-magic-sparkles', run: () => DOM.navGen?.click() },
+      { kind: 'action', id: 'view-sec', title: 'Health Audit', sub: 'Check weak, reused & outdated passwords', icon: 'fa-solid fa-heart-pulse', run: () => DOM.navSec?.click() },
+      {
+        kind: 'action',
+        id: 'view-set-security',
+        title: 'Settings: Security & Audit Rules',
+        sub: 'Configure Outdated Password threshold days',
+        icon: 'fa-solid fa-sliders',
+        run: () => {
+          pushNavSnapshot();
+          setSidebarActiveForState('view-settings');
+          setSettingsSubcategory('security', { pushHistory: false, scrollTop: true });
+          switchView(DOM.viewSet);
+        }
+      },
+      {
+        kind: 'action',
+        id: 'view-set-cloud',
+        title: 'Settings: Cloud Sync (GitHub)',
+        sub: 'Manage GitHub vault sync status',
+        icon: 'fa-brands fa-github',
+        run: () => {
+          pushNavSnapshot();
+          setSidebarActiveForState('view-settings');
+          setSettingsSubcategory('cloud', { pushHistory: false, scrollTop: true });
+          switchView(DOM.viewSet);
+        }
+      },
+      { kind: 'action', id: 'view-dev', title: 'Developer Contact', sub: 'About & support links', icon: 'fa-solid fa-code', run: () => DOM.navDev?.click() }
+    ];
+
+    function closeCommandPalette() {
+      if (cmdOverlay) cmdOverlay.classList.add('hidden');
+      cmdPaletteState.isOpen = false;
+      cmdPaletteState.activeIdx = 0;
+      cmdPaletteState.entries = [];
+    }
+
+    function openCommandPalette() {
+      if (!cmdOverlay) return;
+      closeNotionBlockMenu();
+      closeNotionBlockContextMenu();
+      closeFormatToolbar();
+      closeQuickLabelPopover();
+      cmdPaletteState.isOpen = true;
+      cmdPaletteState.activeIdx = 0;
+      cmdOverlay.classList.remove('hidden');
+      if (cmdInput) {
+        cmdInput.value = '';
+        setTimeout(() => cmdInput.focus({ preventScroll: true }), 20);
+      }
+      renderCommandPaletteResults('');
+    }
+
+    function executeCommandPaletteEntry(entry) {
+      if (!entry) return;
+      closeCommandPalette();
+      closeMobileMenu();
+      if (entry.kind === 'item' && entry.item) {
+        openPreviewModal(entry.item.id);
+      } else if (entry.kind === 'action' && typeof entry.run === 'function') {
+        entry.run();
+      }
+    }
+
+    function renderCommandPaletteResults(query = '') {
+      if (!cmdResultsEl) return;
+      const q = String(query || '').trim().toLowerCase();
+
+      const activeVault = (state.vaultItems || []).filter(i => i && !i.deleted);
+      let matchedItems;
+      if (!q) {
+        matchedItems = [...activeVault]
+          .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+          .slice(0, 6);
+      } else {
+        matchedItems = activeVault
+          .filter(i =>
+            (i.title && i.title.toLowerCase().includes(q)) ||
+            (i.username && i.username.toLowerCase().includes(q)) ||
+            (i.email && i.email.toLowerCase().includes(q)) ||
+            (i.mobile && i.mobile.toLowerCase().includes(q)) ||
+            (i.bankname && i.bankname.toLowerCase().includes(q)) ||
+            (i.url && i.url.toLowerCase().includes(q)) ||
+            (Array.isArray(i.tags) && i.tags.some(t => t.toLowerCase().includes(q))) ||
+            (i.notes && i.notes.toLowerCase().includes(q)) ||
+            (Array.isArray(i.blocks) && i.blocks.some(b => b && b.type !== 'secret' && ((b.content && b.content.toLowerCase().includes(q)) || (b.title && b.title.toLowerCase().includes(q)))))
+          )
+          .sort((a, b) => {
+            const aTitle = (a.title || '').toLowerCase();
+            const bTitle = (b.title || '').toLowerCase();
+            const aStarts = aTitle.startsWith(q) ? 0 : (aTitle.includes(q) ? 1 : 2);
+            const bStarts = bTitle.startsWith(q) ? 0 : (bTitle.includes(q) ? 1 : 2);
+            if (aStarts !== bStarts) return aStarts - bStarts;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          })
+          .slice(0, 8);
+      }
+
+      const matchedActions = CMD_NAV_SHORTCUTS.filter(act =>
+        !q || act.title.toLowerCase().includes(q) || act.sub.toLowerCase().includes(q)
+      );
+
+      const entries = [
+        ...matchedItems.map(item => ({ kind: 'item', item })),
+        ...matchedActions
+      ];
+      cmdPaletteState.entries = entries;
+
+      if (entries.length === 0) {
+        cmdPaletteState.activeIdx = 0;
+        cmdResultsEl.innerHTML = '<div class="mention-empty-state" style="padding:1.25rem;">No matching items or commands</div>';
+        return;
+      }
+
+      if (cmdPaletteState.activeIdx >= entries.length) {
+        cmdPaletteState.activeIdx = 0;
+      }
+
+      let html = '';
+      let idx = 0;
+
+      if (matchedItems.length > 0) {
+        html += `<div class="cmd-group-label">${q ? 'Matching Vault Items' : 'Recent Vault Items'}</div>`;
+        html += matchedItems.map(item => {
+          const curIdx = idx++;
+          const isActive = curIdx === cmdPaletteState.activeIdx;
+          const catName = getItemCategoryDisplayName(item.type);
+          const sub = item.email || item.username || item.bankname || item.url || catName;
+          const userVal = item.username || item.email || '';
+          const secretVal = item.password || item.pin || '';
+          const secretLabel = item.password ? 'Pass' : (item.pin ? 'PIN' : '');
+          return `
+            <div class="cmd-result-row ${isActive ? 'active' : ''}" data-cmd-idx="${curIdx}" role="option">
+              <div class="cmd-result-main">
+                <div class="cmd-result-icon">${getIconHtml(item)}</div>
+                <div class="cmd-result-meta">
+                  <span class="cmd-result-title">${escapeHtml(item.title || 'Untitled')}</span>
+                  <span class="cmd-result-sub">${escapeHtml(sub)} · ${escapeHtml(catName)}</span>
+                </div>
+              </div>
+              <div class="cmd-quick-actions">
+                ${userVal ? `<button type="button" class="cmd-quick-copy-btn" data-copy-kind="user" data-item-id="${escapeHtml(item.id)}" title="Copy Username / Email"><i class="fa-regular fa-user"></i><span>User</span></button>` : ''}
+                ${secretVal ? `<button type="button" class="cmd-quick-copy-btn" data-copy-kind="pass" data-item-id="${escapeHtml(item.id)}" title="Copy ${secretLabel}"><i class="fa-solid fa-key"></i><span>${secretLabel}</span></button>` : ''}
+                ${item.totp ? `<button type="button" class="cmd-quick-copy-btn" data-copy-kind="totp" data-item-id="${escapeHtml(item.id)}" title="Copy Live 2FA Code"><i class="fa-solid fa-shield-halved"></i><span>2FA</span></button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (matchedActions.length > 0) {
+        html += `<div class="cmd-group-label">Quick Actions & Navigation</div>`;
+        html += matchedActions.map(act => {
+          const curIdx = idx++;
+          const isActive = curIdx === cmdPaletteState.activeIdx;
+          return `
+            <div class="cmd-result-row ${isActive ? 'active' : ''}" data-cmd-idx="${curIdx}" role="option">
+              <div class="cmd-result-main">
+                <div class="cmd-result-icon"><i class="${escapeHtml(act.icon)}"></i></div>
+                <div class="cmd-result-meta">
+                  <span class="cmd-result-title">${escapeHtml(act.title)}</span>
+                  <span class="cmd-result-sub">${escapeHtml(act.sub)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      cmdResultsEl.innerHTML = html;
+
+      cmdResultsEl.querySelectorAll('.cmd-quick-copy-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const kind = btn.dataset.copyKind;
+          const target = state.vaultItems.find(v => String(v.id) === String(btn.dataset.itemId));
+          if (!target) return;
+          if (kind === 'user') {
+            await copyToClipboard(target.username || target.email || '', 'Copied username/email!', btn);
+          } else if (kind === 'pass') {
+            await copyToClipboard(target.password || target.pin || '', target.password ? 'Password copied!' : 'PIN copied!', btn);
+          } else if (kind === 'totp' && target.totp) {
+            const res = await TOTPEngine.generateTOTP(target.totp);
+            if (res && res.rawCode) {
+              await copyToClipboard(res.rawCode, '2FA Code copied!', btn);
+            } else {
+              showToast('Invalid 2FA secret key', 'error');
+            }
+          }
+        });
+      });
+
+      cmdResultsEl.querySelectorAll('.cmd-result-row').forEach(row => {
+        row.addEventListener('click', () => {
+          const rIdx = parseInt(row.dataset.cmdIdx, 10);
+          executeCommandPaletteEntry(cmdPaletteState.entries[rIdx]);
+        });
+      });
+
+      const activeRow = cmdResultsEl.querySelector('.cmd-result-row.active');
+      if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+    }
+
+    if (btnOpenCmdPalette) {
+      btnOpenCmdPalette.addEventListener('click', openCommandPalette);
+    }
+    if (cmdOverlay) {
+      cmdOverlay.addEventListener('click', (e) => {
+        if (e.target === cmdOverlay) closeCommandPalette();
+      });
+    }
+    if (cmdInput) {
+      cmdInput.addEventListener('input', (e) => {
+        cmdPaletteState.activeIdx = 0;
+        renderCommandPaletteResults(e.target.value);
+      });
+      cmdInput.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (cmdPaletteState.entries.length > 0) {
+            cmdPaletteState.activeIdx = (cmdPaletteState.activeIdx + 1) % cmdPaletteState.entries.length;
+            renderCommandPaletteResults(cmdInput.value);
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (cmdPaletteState.entries.length > 0) {
+            cmdPaletteState.activeIdx = (cmdPaletteState.activeIdx - 1 + cmdPaletteState.entries.length) % cmdPaletteState.entries.length;
+            renderCommandPaletteResults(cmdInput.value);
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = cmdPaletteState.entries[cmdPaletteState.activeIdx] || cmdPaletteState.entries[0];
+          if (chosen) executeCommandPaletteEntry(chosen);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeCommandPalette();
+        }
+      });
+    }
 
     // Fallback gracefully if an external domain favicon fails to load (CSP-safe without inline onerror)
     document.addEventListener('error', (e) => {
@@ -8221,13 +8699,32 @@
 
     if (DOM.itemNotes) {
       DOM.itemNotes.addEventListener('input', () => handleMentionInputCheck(DOM.itemNotes));
-      DOM.itemNotes.addEventListener('click', () => handleMentionInputCheck(DOM.itemNotes));
+      DOM.itemNotes.addEventListener('click', () => {
+        handleMentionInputCheck(DOM.itemNotes);
+        checkSelectionFormatToolbar(DOM.itemNotes);
+      });
+      DOM.itemNotes.addEventListener('keyup', () => checkSelectionFormatToolbar(DOM.itemNotes));
+      DOM.itemNotes.addEventListener('select', () => checkSelectionFormatToolbar(DOM.itemNotes));
       DOM.itemNotes.addEventListener('blur', () => {
         setTimeout(() => {
-          if (document.activeElement !== DOM.itemNotes) closeMentionAutocomplete();
+          if (document.activeElement !== DOM.itemNotes) {
+            closeMentionAutocomplete();
+            closeFormatToolbar();
+          }
         }, 160);
       });
-      DOM.itemNotes.addEventListener('keydown', handleMentionKeydown, true);
+      DOM.itemNotes.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey)) {
+          const lk = e.key.toLowerCase();
+          if (lk === 'b' || lk === 'i' || lk === 'e') {
+            e.preventDefault();
+            const fmtMap = { b: 'bold', i: 'italic', e: 'code' };
+            applyInlineFormatToInput(DOM.itemNotes, DOM.itemNotes.selectionStart || 0, DOM.itemNotes.selectionEnd || 0, fmtMap[lk]);
+            return;
+          }
+        }
+        handleMentionKeydown(e);
+      }, true);
     }
 
     if (DOM.customFieldsContainer) {
@@ -8256,6 +8753,7 @@
         closeLinkedItemPopover();
         closeNotionBlockMenu();
         closeNotionBlockContextMenu();
+        closeFormatToolbar();
       }, { passive: true });
     }
 
@@ -8702,6 +9200,10 @@
       if (notionContextState.isOpen && widthChanged) {
         closeNotionBlockContextMenu();
       }
+      if (widthChanged) {
+        const fmtBar = document.getElementById('notion-format-toolbar');
+        if (fmtBar) fmtBar.classList.add('hidden');
+      }
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
     window.addEventListener('orientationchange', handleViewportChange, { passive: true });
@@ -8968,6 +9470,7 @@
       closeQuickLabelPopover();
       closeNotionBlockMenu();
       closeNotionBlockContextMenu();
+      closeFormatToolbar();
       document.querySelectorAll('.custom-select-wrapper.open').forEach(w => {
         w.classList.remove('open');
         const m = w.querySelector('.custom-select-menu');
@@ -9005,11 +9508,23 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (cmdPaletteState.isOpen) {
+          closeCommandPalette();
+        } else {
+          openCommandPalette();
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === '/') {
         e.preventDefault();
         if (DOM.searchInput) DOM.searchInput.focus();
       }
       if (e.key === 'Escape') {
+        if (cmdPaletteState.isOpen) { closeCommandPalette(); return; }
+        const formatToolbar = document.getElementById('notion-format-toolbar');
+        if (formatToolbar && !formatToolbar.classList.contains('hidden')) { closeFormatToolbar(); return; }
         const iconPop = document.getElementById('item-icon-popover');
         const catIconPop = document.getElementById('icon-picker-popover');
         const linkedPop = document.getElementById('linked-item-popover');

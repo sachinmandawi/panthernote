@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612172320">
+  <link rel="stylesheet" href="styles.css?v=202612172355">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -373,6 +373,11 @@
         </div>
 
         <div class="header-actions">
+          <button type="button" id="btn-open-command-palette" class="btn-cmd-palette-trigger" title="Quick Switcher (Ctrl + K)">
+            <i class="fa-solid fa-bolt"></i>
+            <span class="hide-mobile">Quick Jump</span>
+            <kbd class="hide-mobile cmd-kbd-pill">Ctrl K</kbd>
+          </button>
           <button id="btn-add-item" class="btn btn-primary glow-btn">
             <i class="fa-solid fa-plus"></i> <span class="hide-mobile">New Item</span>
           </button>
@@ -1557,6 +1562,32 @@
     <div id="notion-block-context-content"></div>
   </div>
 
+  <!-- NOTION INLINE TEXT FORMATTING SELECTION BAR (BOLD / ITALIC / STRIKE / CODE / HIGHLIGHT) -->
+  <div id="notion-format-toolbar" class="notion-format-toolbar hidden" role="toolbar" aria-label="Format selected text">
+    <button type="button" class="notion-fmt-btn" data-fmt="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+    <button type="button" class="notion-fmt-btn" data-fmt="italic" title="Italic (Ctrl+I)"><em>I</em></button>
+    <button type="button" class="notion-fmt-btn" data-fmt="strike" title="Strikethrough"><s>S</s></button>
+    <button type="button" class="notion-fmt-btn" data-fmt="code" title="Inline Code (Ctrl+E)"><code>&lt;/&gt;</code></button>
+    <button type="button" class="notion-fmt-btn fmt-highlight" data-fmt="highlight" title="Highlight"><i class="fa-solid fa-highlighter"></i></button>
+  </div>
+
+  <!-- NOTION COMMAND PALETTE / QUICK SWITCHER (CTRL + K) -->
+  <div id="command-palette-overlay" class="cmd-palette-overlay hidden" role="dialog" aria-modal="true" aria-label="Quick Command Palette">
+    <div class="cmd-palette-card">
+      <div class="cmd-palette-search-row">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Search items, copy password/2FA, or jump to view..." autocomplete="off">
+        <kbd class="cmd-esc-kbd">ESC</kbd>
+      </div>
+      <div id="cmd-palette-results" class="cmd-palette-results"></div>
+      <div class="cmd-palette-footer hide-mobile">
+        <span><kbd>↑↓</kbd> Navigate</span>
+        <span><kbd>Enter</kbd> Open</span>
+        <span><kbd>Esc</kbd> Close</span>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1564,7 +1595,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612172320"></script>
+  <script src="app.js?v=202612172355"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">

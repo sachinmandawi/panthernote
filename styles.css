@@ -7212,3 +7212,354 @@ html, body {
 .notion-block-mobile-actions {
   display: none;
 }
+
+/* ================================================================
+   COMMAND PALETTE (CTRL+K) & INLINE TEXT FORMATTING TOOLBAR (#2, #4)
+   ================================================================ */
+.btn-cmd-palette-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 38px;
+  padding: 0 0.72rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.btn-cmd-palette-trigger:hover {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(139, 92, 246, 0.4);
+  color: #ffffff;
+}
+
+.btn-cmd-palette-trigger i {
+  color: var(--accent-purple);
+  font-size: 0.78rem;
+}
+
+.cmd-kbd-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  padding: 0.08rem 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+@media (max-width: 992px) {
+  .btn-cmd-palette-trigger {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .header-actions .btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 0.55rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.cmd-palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(6, 7, 11, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(2.5rem, 10vh, 6rem) 12px 1rem 12px;
+  box-sizing: border-box;
+}
+
+.cmd-palette-overlay.hidden {
+  display: none !important;
+}
+
+.cmd-palette-card {
+  width: 100%;
+  max-width: min(590px, calc(100vw - 24px));
+  background: #171923;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 16px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-palette-search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--accent-purple);
+}
+
+.cmd-palette-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  color: #ffffff !important;
+  font-size: 0.98rem;
+  font-family: inherit;
+}
+
+.cmd-esc-kbd {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  padding: 0.12rem 0.42rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.cmd-palette-results {
+  max-height: min(410px, 58dvh);
+  overflow-y: auto;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.cmd-group-label {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  padding: 0.45rem 0.6rem 0.2rem 0.6rem;
+}
+
+.cmd-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.cmd-result-row:hover,
+.cmd-result-row.active {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.cmd-result-main {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.cmd-result-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.9rem;
+}
+
+.cmd-result-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-result-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-result-sub {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.cmd-quick-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.24rem 0.48rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.cmd-quick-copy-btn:hover {
+  background: rgba(139, 92, 246, 0.24);
+  border-color: rgba(139, 92, 246, 0.5);
+  color: #ffffff;
+}
+
+.cmd-palette-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 0.95rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.015);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.cmd-palette-footer kbd {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 0.05rem 0.32rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-right: 0.25rem;
+}
+
+/* Inline Floating Text Formatting Toolbar */
+.notion-format-toolbar {
+  position: fixed;
+  z-index: 10040;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: #1b1d27;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+}
+
+.notion-format-toolbar.hidden {
+  display: none !important;
+}
+
+.notion-fmt-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 0.45rem;
+  border-radius: 7px;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.notion-fmt-btn:hover,
+.notion-fmt-btn.is-active {
+  background: rgba(139, 92, 246, 0.22);
+  color: #ffffff;
+}
+
+.notion-fmt-btn code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: #67e8f9;
+}
+
+.notion-fmt-btn.fmt-highlight i {
+  color: #fbbf24;
+  font-size: 0.78rem;
+}
+
+/* Inline Markdown Preview Styling */
+.pn-inline-bold {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.pn-inline-italic {
+  font-style: italic;
+  color: #e2e8f0;
+}
+
+.pn-inline-strike {
+  text-decoration: line-through;
+  color: var(--text-dim);
+}
+
+.pn-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f472b6;
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+}
+
+.pn-inline-mark {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+  padding: 0.04rem 0.25rem;
+  border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+  .cmd-palette-input {
+    font-size: 16px !important;
+  }
+  .cmd-quick-copy-btn span {
+    display: none;
+  }
+  .cmd-quick-copy-btn {
+    padding: 0.28rem 0.42rem;
+  }
+}
