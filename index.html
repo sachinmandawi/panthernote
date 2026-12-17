@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612172355">
+  <link rel="stylesheet" href="styles.css?v=202612172420">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -1468,7 +1468,7 @@
 
 
   <!-- INLINE CREATE CUSTOM CATEGORY FLYOUT PANEL -->
-  <div id="inline-create-category-panel" class="card-dropdown-menu hidden" style="position:fixed; width: 210px; padding: 0.35rem; z-index: 100000; background: #252525; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+  <div id="inline-create-category-panel" class="card-dropdown-menu hidden" style="position:fixed; width: 210px; padding: 0.35rem; z-index: 100000; background: #232323; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; box-shadow: none;">
     <div style="display:flex; align-items:center; justify-content:space-between; padding: 0.15rem 0.2rem 0.35rem 0.2rem; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 0.4rem;">
       <h4 style="margin:0; font-size:0.82rem; color:#fff; font-weight:700; display:flex; align-items:center; gap:0.4rem;">
         <i class="fa-solid fa-folder-plus" style="color:var(--accent-purple); font-size:0.85rem;"></i>
@@ -1497,7 +1497,7 @@
         </button>
 
         <!-- Mini Icon Picker Popover Grid -->
-        <div id="inline-create-icon-popover" class="hidden" style="position:absolute; left:0; top:calc(100% + 4px); width:100%; background:#252525; border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:0.4rem; z-index:10050; box-shadow:0 10px 30px rgba(0,0,0,0.5); display:flex; flex-direction:column; gap:0.3rem;">
+        <div id="inline-create-icon-popover" class="hidden" style="position:absolute; left:0; top:calc(100% + 4px); width:100%; background:#232323; border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:0.4rem; z-index:10050; box-shadow:none; display:flex; flex-direction:column; gap:0.3rem;">
           <input type="text" id="inline-create-icon-search" placeholder="Search icon..." style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:4px; padding:0.15rem 0.35rem; color:var(--text-main); font-size:0.72rem; outline:none; width:100%; font-family:inherit; height:22px; box-sizing:border-box;">
           <div id="inline-create-icon-grid" style="display:grid; grid-template-columns: repeat(5, 1fr); gap:0.25rem; overflow-y:auto; max-height:120px; padding-right:0.1rem;">
           </div>
@@ -1595,11 +1595,11 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612172355"></script>
+  <script src="app.js?v=202612172421"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
-  <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
-    <div class="modal-content glass-panel switch-github-modal-card" style="max-width: 520px; width: 100%; border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 20px; box-shadow: 0 25px 60px rgba(0,0,0,0.7);">
+  <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(12, 12, 12, 0.74); backdrop-filter: none;">
+    <div class="modal-content glass-panel switch-github-modal-card" style="max-width: 520px; width: 100%; background: #222222; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; box-shadow: none;">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 1.25rem;">
         <div style="display:flex; align-items:center; gap: 0.75rem;">
           <div style="width: 42px; height: 42px; border-radius: 12px; background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); display:flex; align-items:center; justify-content:center; color: var(--accent-purple); font-size: 1.25rem;">

@@ -5022,7 +5022,7 @@
                 </button>
 
                 <!-- Icon Picker Popover Grid -->
-                <div class="inline-cat-icon-popover hidden" style="position:absolute; left:0; top:calc(100% + 4px); width:100%; background:#252525; border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:0.4rem; z-index:10050; box-shadow:0 10px 30px rgba(0,0,0,0.5); display:flex; flex-direction:column; gap:0.3rem;">
+                <div class="inline-cat-icon-popover hidden" style="position:absolute; left:0; top:calc(100% + 4px); width:100%; background:#232323; border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:0.4rem; z-index:10050; box-shadow:none; display:flex; flex-direction:column; gap:0.3rem;">
                   <input type="text" class="inline-cat-icon-search" placeholder="Search icon..." style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:4px; padding:0.15rem 0.35rem; color:var(--text-main); font-size:0.72rem; outline:none; width:100%; font-family:inherit; height:22px; box-sizing:border-box;">
                   <div class="inline-cat-icon-grid" style="display:grid; grid-template-columns: repeat(5, 1fr); gap:0.25rem; overflow-y:auto; max-height:120px; padding-right:0.1rem;">
                   </div>
@@ -5601,6 +5601,13 @@
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
         });
+        btn.addEventListener('mouseenter', () => {
+          const idx = parseInt(btn.dataset.mentionIdx, 10);
+          if (Number.isNaN(idx) || mentionState.activeIdx === idx) return;
+          mentionState.activeIdx = idx;
+          pop.querySelectorAll('.mention-suggestion-item.active').forEach(el => el.classList.remove('active'));
+          btn.classList.add('active');
+        });
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -5942,9 +5949,35 @@
     const popW = Math.min(prefWidth, window.innerWidth - 24);
     pop.style.width = `${popW}px`;
 
-    const rect = anchorEl && anchorEl.isConnected
-      ? anchorEl.getBoundingClientRect()
-      : { left: 24, right: 24, top: 140, bottom: 180 };
+    let rect;
+    const fieldWrap = anchorEl && anchorEl.closest ? anchorEl.closest('.pn-modular-field') : null;
+    const blockRow = !fieldWrap && anchorEl && anchorEl.closest ? anchorEl.closest('.notion-block-row') : null;
+
+    if (fieldWrap && fieldWrap.isConnected) {
+      const innerEl = fieldWrap.querySelector('.pn-modular-field-inner') || fieldWrap;
+      const innerRect = innerEl.getBoundingClientRect();
+      rect = {
+        left: innerRect.left,
+        right: innerRect.right,
+        top: innerRect.top,
+        bottom: innerRect.bottom
+      };
+    } else if (blockRow && blockRow.isConnected) {
+      const bodyEl = blockRow.querySelector('.notion-block-body') || blockRow;
+      const bodyRect = bodyEl.getBoundingClientRect();
+      const btnRect = anchorEl.getBoundingClientRect();
+      const useBodyVertical = bodyRect.height <= 150;
+      rect = {
+        left: bodyRect.left,
+        right: bodyRect.right,
+        top: useBodyVertical ? bodyRect.top : btnRect.top,
+        bottom: useBodyVertical ? bodyRect.bottom : btnRect.bottom
+      };
+    } else if (anchorEl && anchorEl.isConnected) {
+      rect = anchorEl.getBoundingClientRect();
+    } else {
+      rect = { left: 24, right: 24, top: 140, bottom: 180 };
+    }
 
     let left = rect.left;
     if (left + popW > window.innerWidth - 12) {
@@ -5955,25 +5988,23 @@
 
     const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
     const topBound = (headerRect ? headerRect.bottom : 0) + 8;
-    const maxAllowedH = Math.max(180, window.innerHeight - topBound - 12);
+    const availBelow = Math.max(0, window.innerHeight - rect.bottom - 18);
+    const availAbove = Math.max(0, rect.top - topBound - 6);
     const listEl = pop.querySelector('.notion-block-menu-list');
-    if (listEl) {
-      listEl.style.maxHeight = `${Math.min(340, Math.max(130, maxAllowedH - 52))}px`;
-    }
 
-    const actualH = Math.min(pop.offsetHeight || 340, maxAllowedH);
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const spaceAbove = rect.top - topBound - 8;
-
-    let top;
-    if (spaceBelow >= Math.min(actualH, 240) || spaceBelow >= spaceAbove) {
-      top = Math.min(rect.bottom + 6, window.innerHeight - actualH - 12);
+    if (availBelow >= 190 || availBelow >= availAbove) {
+      const cap = Math.max(110, availBelow);
+      if (listEl) listEl.style.maxHeight = `${Math.min(340, Math.max(66, cap - 52))}px`;
+      pop.style.maxHeight = `${cap}px`;
+      pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+      pop.style.bottom = 'auto';
     } else {
-      top = Math.max(topBound, rect.top - actualH - 6);
+      const cap = Math.max(110, availAbove);
+      if (listEl) listEl.style.maxHeight = `${Math.min(340, Math.max(66, cap - 52))}px`;
+      pop.style.maxHeight = `${cap}px`;
+      pop.style.top = 'auto';
+      pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
     }
-    top = Math.max(topBound, Math.min(top, window.innerHeight - actualH - 12));
-    pop.style.top = `${Math.round(top)}px`;
-    pop.style.bottom = 'auto';
   }
 
   function closeNotionBlockMenu() {
@@ -5988,6 +6019,10 @@
     notionMenuState.filterQuery = '';
     notionMenuState.activeIndex = 0;
     notionMenuState.visibleItems = [];
+    const viewEditEl = document.getElementById('view-item-edit');
+    if (viewEditEl) {
+      viewEditEl.classList.remove('notion-menu-is-open', 'notion-menu-hide-addbar');
+    }
   }
 
   function closeNotionBlockContextMenu() {
@@ -6083,6 +6118,13 @@
 
     listEl.querySelectorAll('.notion-menu-item-btn').forEach(btn => {
       btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('mouseenter', () => {
+        const idx = parseInt(btn.dataset.menuIdx, 10);
+        if (Number.isNaN(idx) || notionMenuState.activeIndex === idx) return;
+        notionMenuState.activeIndex = idx;
+        listEl.querySelectorAll('.notion-menu-item-btn.active').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+      });
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -6111,6 +6153,13 @@
     notionMenuState.slashEndIdx = typeof opts.slashEndIdx === 'number' ? opts.slashEndIdx : -1;
     notionMenuState.filterQuery = opts.query || '';
     notionMenuState.activeIndex = 0;
+
+    const viewEditEl = document.getElementById('view-item-edit');
+    if (viewEditEl) {
+      viewEditEl.classList.add('notion-menu-is-open');
+      const anchoredInsideBlock = !!(notionMenuState.anchorEl && notionMenuState.anchorEl.closest && notionMenuState.anchorEl.closest('.notion-block-row'));
+      viewEditEl.classList.toggle('notion-menu-hide-addbar', anchoredInsideBlock);
+    }
 
     if (searchEl) {
       searchEl.value = notionMenuState.filterQuery;
@@ -7334,26 +7383,25 @@
     left = Math.max(12, left);
     pop.style.left = `${Math.round(left)}px`;
 
-    const maxAllowedH = Math.max(180, window.innerHeight - 24);
-    pop.style.maxHeight = `${maxAllowedH}px`;
-    const actualH = Math.min(pop.offsetHeight || 375, maxAllowedH);
-    const spaceBelow = window.innerHeight - rect.bottom - 18;
-    const spaceAbove = rect.top - 18;
+    const headerRect = document.querySelector('.top-header')?.getBoundingClientRect();
+    const topBound = (headerRect ? headerRect.bottom : 0) + 8;
+    const availBelow = Math.max(0, window.innerHeight - rect.bottom - 18);
+    const availAbove = Math.max(0, rect.top - topBound - 6);
+    const listEl = document.getElementById('quick-label-list');
 
-    let top;
-    if (spaceBelow >= actualH) {
-      top = rect.bottom + 6;
-    } else if (spaceAbove >= actualH) {
-      top = rect.top - actualH - 6;
-    } else if (spaceBelow >= spaceAbove) {
-      top = window.innerHeight - actualH - 12;
+    if (availBelow >= 210 || availBelow >= availAbove) {
+      const cap = Math.max(140, availBelow);
+      if (listEl) listEl.style.maxHeight = `${Math.min(245, Math.max(76, cap - 130))}px`;
+      pop.style.maxHeight = `${cap}px`;
+      pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+      pop.style.bottom = 'auto';
     } else {
-      top = 12;
+      const cap = Math.max(140, availAbove);
+      if (listEl) listEl.style.maxHeight = `${Math.min(245, Math.max(76, cap - 130))}px`;
+      pop.style.maxHeight = `${cap}px`;
+      pop.style.top = 'auto';
+      pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
     }
-
-    top = Math.max(12, Math.min(top, window.innerHeight - actualH - 12));
-    pop.style.top = `${Math.round(top)}px`;
-    pop.style.bottom = 'auto';
   }
 
   function renderQuickLabelList(query = '') {
@@ -8554,6 +8602,13 @@
       });
 
       cmdResultsEl.querySelectorAll('.cmd-result-row').forEach(row => {
+        row.addEventListener('mouseenter', () => {
+          const rIdx = parseInt(row.dataset.cmdIdx, 10);
+          if (Number.isNaN(rIdx) || cmdPaletteState.activeIdx === rIdx) return;
+          cmdPaletteState.activeIdx = rIdx;
+          cmdResultsEl.querySelectorAll('.cmd-result-row.active').forEach(el => el.classList.remove('active'));
+          row.classList.add('active');
+        });
         row.addEventListener('click', () => {
           const rIdx = parseInt(row.dataset.cmdIdx, 10);
           executeCommandPaletteEntry(cmdPaletteState.entries[rIdx]);
