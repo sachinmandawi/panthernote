@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612170400">
+  <link rel="stylesheet" href="styles.css?v=202612170735">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -602,6 +602,9 @@
             <!-- Sticky Notion Top Chrome Bar -->
             <div id="notion-editor-topbar" class="notion-editor-topbar">
               <div class="notion-topbar-left">
+                <button type="button" id="btn-notion-mobile-menu" class="btn-icon notion-mobile-menu-btn" title="Open Sidebar">
+                  <i class="fa-solid fa-bars"></i>
+                </button>
                 <button type="button" id="btn-item-edit-back" class="btn-icon preview-back-btn" title="Back to Vault">
                   <i class="fa-solid fa-arrow-left"></i>
                 </button>
@@ -612,11 +615,14 @@
                   <span class="notion-crumb-sep">/</span>
                   <span id="notion-topbar-page-label" class="notion-crumb-title">Untitled</span>
                 </div>
-                <span id="modal-item-title" class="notion-mode-pill">New Page</span>
+                <span id="modal-item-title" class="notion-mode-pill hidden">New Page</span>
               </div>
 
               <div class="notion-topbar-right">
                 <span id="notion-save-status" class="notion-save-status" title="Local & Cloud status">Blank Draft</span>
+                <button type="button" id="btn-notion-quick-find" class="btn-icon notion-topbar-icon-btn" title="Quick Find (Ctrl+K)">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
                 <button type="button" id="btn-notion-share" class="notion-topbar-text-btn" title="Copy Encrypted Share Link">
                   Share
                 </button>
@@ -651,33 +657,35 @@
 
               <!-- Document Sheet -->
               <div id="notion-sheet" class="notion-sheet">
-                <!-- Overlapping Page Icon (Shown when icon is selected) -->
-                <div id="notion-page-icon-slot" class="notion-page-icon-slot hidden" role="button" tabindex="0" title="Change or remove page icon">
-                  <span id="notion-page-icon-display"></span>
-                </div>
+                <div class="notion-page-header-zone">
+                  <!-- Overlapping Page Icon (Shown when icon is selected) -->
+                  <div id="notion-page-icon-slot" class="notion-page-icon-slot hidden" role="button" tabindex="0" title="Change or remove page icon">
+                    <span id="notion-page-icon-display"></span>
+                  </div>
 
-                <!-- Notion Hover Controls Row (Add Icon / Add Cover / Folder / Link) -->
-                <div class="notion-hover-controls" id="notion-hover-controls">
-                  <button type="button" id="btn-choose-item-icon" class="notion-ghost-btn">
-                    <span id="item-icon-preview"><i class="fa-regular fa-face-smile"></i></span>
-                    <span id="item-icon-label">Add icon</span>
-                  </button>
-                  <button type="button" id="btn-add-cover" class="notion-ghost-btn">
-                    <i class="fa-regular fa-image"></i>
-                    <span>Add cover</span>
-                  </button>
-                  <button type="button" id="btn-notion-category-pill" class="notion-ghost-btn">
-                    <i class="fa-regular fa-folder"></i>
-                    <span id="notion-category-pill-text">Category</span>
-                  </button>
-                  <button type="button" id="btn-open-linked-item-picker" class="notion-ghost-btn">
-                    <i class="fa-solid fa-at"></i>
-                    <span>Link page</span>
-                  </button>
-                </div>
+                  <!-- Notion Hover Controls Row (Add Icon / Add Cover / Folder / Link) -->
+                  <div class="notion-hover-controls" id="notion-hover-controls">
+                    <button type="button" id="btn-choose-item-icon" class="notion-ghost-btn">
+                      <span id="item-icon-preview"><i class="fa-regular fa-face-smile"></i></span>
+                      <span id="item-icon-label">Add icon</span>
+                    </button>
+                    <button type="button" id="btn-add-cover" class="notion-ghost-btn">
+                      <i class="fa-regular fa-image"></i>
+                      <span>Add cover</span>
+                    </button>
+                    <button type="button" id="btn-notion-category-pill" class="notion-ghost-btn">
+                      <i class="fa-regular fa-folder"></i>
+                      <span id="notion-category-pill-text">Category</span>
+                    </button>
+                    <button type="button" id="btn-open-linked-item-picker" class="notion-ghost-btn">
+                      <i class="fa-solid fa-at"></i>
+                      <span>Link page</span>
+                    </button>
+                  </div>
 
-                <!-- Notion Large Borderless H1 Title -->
-                <textarea id="item-title-input" class="notion-title-input" rows="1" placeholder="Untitled" autocomplete="off"></textarea>
+                  <!-- Notion Large Borderless H1 Title -->
+                  <textarea id="item-title-input" class="notion-title-input" rows="1" placeholder="Untitled" autocomplete="off"></textarea>
+                </div>
 
                 <!-- 3D Flip Card Widget Slot (Shown on Card items) -->
                 <div id="notion-card-widget" class="notion-card-widget hidden"></div>
@@ -734,15 +742,15 @@
                   <span class="notion-tail-hint">Click to add a block, or press <kbd>/</kbd> for commands &amp; <kbd>@</kbd> to link items</span>
                 </div>
 
-                <!-- Clean Footer Toolbar -->
-                <div class="notion-editor-footer">
+                <!-- Minimal Subtle Notion Footer (Add block + Discard / Sync) -->
+                <div class="notion-editor-footer notion-editor-footer-minimal">
                   <button type="button" id="btn-insert-block-bottom" class="notion-ghost-btn notion-bottom-slash-btn">
                     <i class="fa-solid fa-plus"></i> Add block (/)
                   </button>
                   <div class="notion-footer-actions">
-                    <button type="button" id="btn-item-edit-cancel" class="notion-btn-cancel">Cancel</button>
-                    <button type="submit" class="notion-btn-save-footer">
-                      <i class="fa-solid fa-floppy-disk"></i> Save Page
+                    <button type="button" id="btn-item-edit-cancel" class="notion-ghost-btn">Close</button>
+                    <button type="submit" class="notion-ghost-btn notion-btn-sync-subtle">
+                      <i class="fa-solid fa-cloud-arrow-up"></i> Sync
                     </button>
                   </div>
                 </div>
@@ -1259,7 +1267,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612170400"></script>
+  <script src="app.js?v=202612170735"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">
