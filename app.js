@@ -423,7 +423,8 @@
     selectedItemIds: new Set(),
     previewHistory: [],
     currentPreviewId: null,
-    editingLinkedIds: []
+    editingLinkedIds: [],
+    _pendingSessionRestore: null
   };
 
   // Auto-resize textareas
@@ -453,6 +454,7 @@
 
     // Mobile Navigation Drawer
     sidebar: document.getElementById('sidebar'),
+    btnSidebarHome: document.getElementById('btn-sidebar-home'),
     mobileMenuToggle: document.getElementById('mobile-menu-toggle'),
     mobileMenuClose: document.getElementById('mobile-menu-close'),
     mobileBackdrop: document.getElementById('mobile-backdrop'),
@@ -1244,8 +1246,7 @@
               ? remote.data.customOrders
               : {};
             saveLocalData();
-            await renderVault();
-            if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
+            await refreshViewsAfterSync();
             shouldPush = false;
             localStorage.setItem('cipher_last_sync_at', String(Date.now()));
             updateLastSyncTimeUI();
@@ -1266,8 +1267,7 @@
             state.customCategories = merged.categories;
             state.customOrders = merged.customOrders;
             saveLocalData();
-            await renderVault();
-            if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
+            await refreshViewsAfterSync();
           }
 
           const remoteDays = remoteSettings && remoteSettings.outdatedPasswordDays !== undefined
@@ -1339,7 +1339,13 @@
         return { ok: true, pushed: true, count: itemsToPush.length };
       };
 
-      return await attemptSync(false);
+      try {
+        return await attemptSync(false);
+      } finally {
+        if (state._pendingSessionRestore) {
+          await resolvePendingSessionRestore(true);
+        }
+      }
     } catch (err) {
       console.warn('Background GitHub sync error:', err);
       if (!silent) showToast(err.message || 'Sync failed: Check network/token', 'error');
@@ -1541,49 +1547,13 @@
     }
   }
 
-  function unlockVault() {
+  async function unlockVault() {
     if (DOM.authOverlay) DOM.authOverlay.classList.remove('active');
     if (DOM.app) DOM.app.classList.remove('blur-content');
     const lp = document.getElementById('landing-page');
     if (lp) lp.classList.remove('active');
 
-    const savedView = sessionStorage.getItem('cipher_active_view');
-    const savedCat = sessionStorage.getItem('cipher_active_category');
-    const savedTag = sessionStorage.getItem('cipher_active_tag');
-
-    if (savedCat) state.currentCategory = savedCat;
-    if (savedTag) state.selectedTag = savedTag;
-    
-    // Update sidebar UI state
-    document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
-    
-    if (savedView === 'view-settings') {
-      const settingsBtn = document.querySelector('.nav-item[data-category="settings"]');
-      if (settingsBtn) settingsBtn.classList.add('active');
-      if (DOM.viewSettings) {
-        document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-        DOM.viewSettings.classList.add('active');
-      }
-    } else if (savedView === 'view-auth') {
-      const authBtn = document.getElementById('nav-auth');
-      if (authBtn) authBtn.classList.add('active');
-      if (DOM.viewAuth) {
-        document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-        DOM.viewAuth.classList.add('active');
-        render2FAAuthenticatorView();
-      }
-    } else {
-      if (!state.selectedTag) {
-        const catBtn = document.querySelector(`.nav-item[data-category="${state.currentCategory}"]`);
-        if (catBtn) catBtn.classList.add('active');
-      }
-      if (DOM.viewVault) {
-        document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-        DOM.viewVault.classList.add('active');
-      }
-    }
-
-    renderVault();
+    await restoreActivePageFromSession({ hasPendingSync: false });
     resetAutoLockTimer();
     startTOTPTimer();
     
@@ -2886,9 +2856,11 @@
       };
     }
 
-    switchView(DOM.viewPreview);
-    const scroller = document.querySelector('.content-scroll');
-    if (scroller) scroller.scrollTop = 0;
+    switchView(DOM.viewPreview, { preserveScroll: !!opts.preserveScroll });
+    if (!opts.preserveScroll) {
+      const scroller = document.querySelector('.content-scroll');
+      if (scroller) scroller.scrollTop = 0;
+    }
   }
 
 
@@ -4091,6 +4063,11 @@
             const nextTag = state.selectedTag === tag ? null : tag;
             pushNavSnapshot();
             state.selectedTag = nextTag;
+            if (state.selectedTag) {
+              sessionStorage.setItem('cipher_active_tag', state.selectedTag);
+            } else {
+              sessionStorage.removeItem('cipher_active_tag');
+            }
             setSidebarActiveForState('view-vault');
             if (typeof switchView === 'function' && DOM.viewVault) switchView(DOM.viewVault);
             if (typeof closeMobileMenu === 'function') closeMobileMenu();
@@ -5531,7 +5508,7 @@
     switchCategoryFields(defaultType);
     if (DOM.itemStrengthBar) DOM.itemStrengthBar.className = 'strength-bar';
     renderInlineFormLabels([]);
-    switchView(DOM.viewItemEdit);
+    switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
   }
 
   function openEditModal(id, opts = {}) {
@@ -5583,7 +5560,7 @@
     if (item.password) updateItemPasswordStrength(item.password);
     renderInlineFormLabels(item.tags || []);
 
-    switchView(DOM.viewItemEdit);
+    switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
   }
 
   function closeModal() {
@@ -6177,7 +6154,9 @@
       positionQuickLabelPopover(anchorEl);
       requestAnimationFrame(() => positionQuickLabelPopover(anchorEl));
     }
-    if (searchEl) setTimeout(() => searchEl.focus({ preventScroll: true }), 40);
+    if (searchEl && window.innerWidth > 992) {
+      setTimeout(() => searchEl.focus({ preventScroll: true }), 40);
+    }
   }
 
   // --- INLINE ITEM LABEL & TAG MANAGEMENT ---
@@ -7395,10 +7374,14 @@
     if (DOM.mobileMenuClose) DOM.mobileMenuClose.addEventListener('click', closeMobileMenu);
     if (DOM.mobileBackdrop) DOM.mobileBackdrop.addEventListener('click', closeMobileMenu);
 
-    const handleViewportChange = () => {
+    let lastViewportWidth = window.innerWidth;
+    const handleViewportChange = (evt) => {
       if (window.innerWidth > 992) {
         closeMobileMenu();
       }
+      const widthChanged = Math.abs(window.innerWidth - lastViewportWidth) > 1 || (evt && evt.type === 'orientationchange');
+      lastViewportWidth = window.innerWidth;
+
       document.querySelectorAll('.card-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       document.querySelectorAll('.cat-dropdown-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
       const itemPop = document.getElementById('item-icon-popover');
@@ -7406,7 +7389,15 @@
       closeLinkedItemPopover();
       closeMentionAutocomplete();
       closeInlineCreateCategoryPanel();
-      closeQuickLabelPopover();
+
+      const quickPop = document.getElementById('quick-label-popover');
+      if (quickPop && !quickPop.classList.contains('hidden')) {
+        if (widthChanged) {
+          closeQuickLabelPopover();
+        } else if (quickLabelState.anchorEl) {
+          positionQuickLabelPopover(quickLabelState.anchorEl);
+        }
+      }
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
     window.addEventListener('orientationchange', handleViewportChange, { passive: true });
@@ -7421,6 +7412,38 @@
     function setActiveSidebarButton(targetBtn) {
       document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
       if (targetBtn) targetBtn.classList.add('active');
+    }
+
+    async function goHomeVault() {
+      const activeViewEl = document.querySelector('.view-section.active');
+      const activeViewId = activeViewEl ? activeViewEl.id : 'view-vault';
+      const alreadyHome = (
+        activeViewId === 'view-vault' &&
+        (state.currentCategory || 'all') === 'all' &&
+        !state.selectedTag &&
+        !(state.searchQuery || '').trim()
+      );
+      if (!alreadyHome) {
+        pushNavSnapshot();
+      }
+      state.currentCategory = 'all';
+      state.selectedTag = null;
+      state.searchQuery = '';
+      state.currentPreviewId = null;
+      state.previewHistory = [];
+      if (DOM.searchInput) DOM.searchInput.value = '';
+      if (DOM.clearSearch) DOM.clearSearch.classList.add('hidden');
+      sessionStorage.setItem('cipher_active_category', 'all');
+      sessionStorage.removeItem('cipher_active_tag');
+      sessionStorage.removeItem('cipher_search_query');
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault);
+      await renderVault();
+      closeMobileMenu();
+    }
+
+    if (DOM.btnSidebarHome) {
+      DOM.btnSidebarHome.addEventListener('click', goHomeVault);
     }
 
     DOM.navItems.forEach(btn => {
@@ -7492,6 +7515,11 @@
     if (DOM.searchInput) {
       DOM.searchInput.addEventListener('input', async (e) => {
         state.searchQuery = e.target.value;
+        if (state.searchQuery) {
+          sessionStorage.setItem('cipher_search_query', state.searchQuery);
+        } else {
+          sessionStorage.removeItem('cipher_search_query');
+        }
         if (DOM.clearSearch) DOM.clearSearch.classList.toggle('hidden', !state.searchQuery);
         await renderVault();
       });
@@ -7501,6 +7529,7 @@
       DOM.clearSearch.addEventListener('click', async () => {
         if (DOM.searchInput) DOM.searchInput.value = '';
         state.searchQuery = '';
+        sessionStorage.removeItem('cipher_search_query');
         DOM.clearSearch.classList.add('hidden');
         await renderVault();
       });
@@ -7509,6 +7538,7 @@
     if (DOM.sortSelect) {
       DOM.sortSelect.addEventListener('change', async (e) => {
         state.sortBy = e.target.value;
+        sessionStorage.setItem('cipher_sort_by', state.sortBy);
         await renderVault();
       });
     }
@@ -7516,6 +7546,7 @@
     if (DOM.btnViewGrid) {
       DOM.btnViewGrid.addEventListener('click', async () => {
         state.currentViewMode = 'grid';
+        sessionStorage.setItem('cipher_view_mode', 'grid');
         DOM.btnViewGrid.classList.add('active');
         if (DOM.btnViewList) DOM.btnViewList.classList.remove('active');
         await renderVault();
@@ -7525,6 +7556,7 @@
     if (DOM.btnViewList) {
       DOM.btnViewList.addEventListener('click', async () => {
         state.currentViewMode = 'list';
+        sessionStorage.setItem('cipher_view_mode', 'list');
         DOM.btnViewList.classList.add('active');
         if (DOM.btnViewGrid) DOM.btnViewGrid.classList.remove('active');
         await renderVault();
@@ -7637,11 +7669,26 @@
       });
     };
 
+    let scrollSaveTimer = null;
     window.addEventListener('scroll', closeFloatingMenusOnScroll, { passive: true });
     const contentScrollEl = document.querySelector('.content-scroll');
     if (contentScrollEl) {
-      contentScrollEl.addEventListener('scroll', closeFloatingMenusOnScroll, { passive: true });
+      contentScrollEl.addEventListener('scroll', () => {
+        closeFloatingMenusOnScroll();
+        if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(() => {
+          persistScrollTop();
+        }, 120);
+      }, { passive: true });
     }
+    window.addEventListener('pagehide', () => {
+      persistScrollTop();
+      persistNavHistory();
+    });
+    window.addEventListener('beforeunload', () => {
+      persistScrollTop();
+      persistNavHistory();
+    });
     if (DOM.sidebar) {
       DOM.sidebar.addEventListener('scroll', () => {
         if (Date.now() - lastSidebarMenuOpenAt < 300) return;
@@ -7750,6 +7797,20 @@
     }
   };
 
+  function persistNavHistory() {
+    try {
+      sessionStorage.setItem('cipher_nav_history', JSON.stringify(state.navHistory || []));
+    } catch (_) {}
+  }
+
+  function persistScrollTop() {
+    const scroller = document.querySelector('.content-scroll');
+    if (!scroller) return;
+    try {
+      sessionStorage.setItem('cipher_active_scroll_top', String(Math.round(scroller.scrollTop || 0)));
+    } catch (_) {}
+  }
+
   function setSettingsSubcategory(subcat = 'menu', options = {}) {
     const valid = new Set(['menu', 'cloud', 'security', 'backup', 'danger']);
     const clean = valid.has(subcat) ? subcat : 'menu';
@@ -7760,6 +7821,7 @@
     }
 
     state.activeSettingsSubcat = clean;
+    sessionStorage.setItem('cipher_active_settings_subcat', clean);
 
     const menuEl = document.getElementById('settings-category-menu');
     const wrapEl = document.getElementById('settings-sections-wrap');
@@ -7782,6 +7844,7 @@
     if (scrollTop) {
       const scroller = document.querySelector('.content-scroll');
       if (scroller) scroller.scrollTop = 0;
+      sessionStorage.setItem('cipher_active_scroll_top', '0');
     }
   }
 
@@ -7798,7 +7861,7 @@
       viewBtnMap[viewId].classList.add('active');
       return;
     }
-    if (viewId === 'view-vault' && !state.selectedTag) {
+    if (viewId === 'view-vault') {
       const cat = state.currentCategory || 'all';
       const target = document.querySelector(`.sidebar-nav .nav-item[data-category="${CSS.escape(cat)}"]`);
       if (target) target.classList.add('active');
@@ -7836,6 +7899,7 @@
     if (snapshotsEqual(top, snap)) return;
     state.navHistory.push(snap);
     if (state.navHistory.length > 30) state.navHistory.shift();
+    persistNavHistory();
     try {
       window.history.pushState(
         { pnApp: true, depth: state.navHistory.length },
@@ -7852,10 +7916,12 @@
       const activeView = document.querySelector('.view-section.active');
       if (activeView && activeView.id === 'view-settings' && (state.activeSettingsSubcat || 'menu') !== 'menu') {
         setSettingsSubcategory('menu', { pushHistory: false, scrollTop: true });
+        persistNavHistory();
         return;
       }
       state.currentPreviewId = null;
       state.previewHistory = [];
+      persistNavHistory();
       setSidebarActiveForState('view-vault');
       switchView(DOM.viewVault);
       await renderVault();
@@ -7863,6 +7929,7 @@
     }
 
     const prevSnap = state.navHistory.pop();
+    persistNavHistory();
 
     if (!fromPopState && window.history.state && window.history.state.pnApp && window.history.state.depth > state.navHistory.length) {
       state._ignoreNextPopState += 1;
@@ -7927,17 +7994,307 @@
     if (scroller && typeof prevSnap.scrollTop === 'number') {
       requestAnimationFrame(() => {
         scroller.scrollTop = prevSnap.scrollTop;
+        persistScrollTop();
       });
     }
   }
 
-  function switchView(targetView) {
+  function switchView(targetView, options = {}) {
     if (!targetView) return;
+    const { preserveScroll = false, preserveSessionIds = false } = options;
     document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
     targetView.classList.add('active');
     sessionStorage.setItem('cipher_active_view', targetView.id);
+
+    if (!preserveSessionIds) {
+      if (targetView.id === 'view-preview') {
+        if (state.currentPreviewId) {
+          sessionStorage.setItem('cipher_active_preview_id', state.currentPreviewId);
+        }
+        sessionStorage.setItem('cipher_active_preview_history', JSON.stringify(state.previewHistory || []));
+        sessionStorage.removeItem('cipher_active_edit_id');
+      } else if (targetView.id === 'view-item-edit') {
+        const editId = DOM.itemId && DOM.itemId.value ? DOM.itemId.value : '__new__';
+        sessionStorage.setItem('cipher_active_edit_id', editId);
+        sessionStorage.removeItem('cipher_active_preview_id');
+        sessionStorage.removeItem('cipher_active_preview_history');
+      } else {
+        sessionStorage.removeItem('cipher_active_preview_id');
+        sessionStorage.removeItem('cipher_active_preview_history');
+        sessionStorage.removeItem('cipher_active_edit_id');
+      }
+    }
+
+    if (!preserveScroll) {
+      const scroller = document.querySelector('.content-scroll');
+      if (scroller) scroller.scrollTop = 0;
+      sessionStorage.setItem('cipher_active_scroll_top', '0');
+    }
+  }
+
+  function getSidebarViewForTransientState() {
+    if (Array.isArray(state.navHistory)) {
+      for (let i = state.navHistory.length - 1; i >= 0; i--) {
+        const vid = state.navHistory[i] && state.navHistory[i].viewId;
+        if (vid && vid !== 'view-preview' && vid !== 'view-item-edit') {
+          return vid;
+        }
+      }
+    }
+    return 'view-vault';
+  }
+
+  function applyRestoredScrollTop(scrollTop) {
+    const target = Number.isFinite(scrollTop) && scrollTop > 0 ? scrollTop : 0;
+    if (target <= 0) return;
     const scroller = document.querySelector('.content-scroll');
-    if (scroller) scroller.scrollTop = 0;
+    if (!scroller) return;
+    requestAnimationFrame(() => {
+      scroller.scrollTop = target;
+      setTimeout(() => {
+        scroller.scrollTop = target;
+      }, 60);
+    });
+  }
+
+  async function resolvePendingSessionRestore(finalFallback = false) {
+    const builtinCats = new Set(['all', 'login', 'card', 'bank', 'note', 'favorite', 'archive', 'trash']);
+    if (state.currentCategory && !builtinCats.has(state.currentCategory)) {
+      const catExists = (state.customCategories || []).some(c => c.id === state.currentCategory);
+      if (!catExists && finalFallback) {
+        state.currentCategory = 'all';
+        sessionStorage.setItem('cipher_active_category', 'all');
+        await renderVault();
+      }
+    }
+
+    const pending = state._pendingSessionRestore;
+    if (!pending) return;
+
+    if (pending.viewId === 'view-preview' && pending.previewId) {
+      const found = (state.vaultItems || []).find(i => i.id === pending.previewId);
+      if (found) {
+        state._pendingSessionRestore = null;
+        await openPreviewModal(found.id, {
+          skipHistoryPush: true,
+          restorePreviewHistory: pending.previewHistory || [],
+          preserveScroll: true
+        });
+        setSidebarActiveForState(getSidebarViewForTransientState());
+        applyRestoredScrollTop(pending.scrollTop);
+        return;
+      }
+    } else if (pending.viewId === 'view-item-edit' && pending.editId) {
+      const found = (state.vaultItems || []).find(i => i.id === pending.editId);
+      if (found) {
+        state._pendingSessionRestore = null;
+        openEditModal(found.id, { skipHistoryPush: true, preserveScroll: true });
+        setSidebarActiveForState(getSidebarViewForTransientState());
+        applyRestoredScrollTop(pending.scrollTop);
+        return;
+      }
+    }
+
+    if (finalFallback) {
+      state._pendingSessionRestore = null;
+      sessionStorage.removeItem('cipher_active_preview_id');
+      sessionStorage.removeItem('cipher_active_preview_history');
+      sessionStorage.removeItem('cipher_active_edit_id');
+      sessionStorage.setItem('cipher_active_view', 'view-vault');
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault, { preserveScroll: true });
+    }
+  }
+
+  async function refreshViewsAfterSync() {
+    await renderVault();
+    await resolvePendingSessionRestore(false);
+
+    const activeEl = document.querySelector('.view-section.active');
+    const activeId = activeEl ? activeEl.id : 'view-vault';
+
+    if (activeId === 'view-authenticator') {
+      render2FAAuthenticatorView();
+    } else if (activeId === 'view-security') {
+      renderSecurityAudit();
+    } else if (activeId === 'view-preview' && state.currentPreviewId) {
+      const stillThere = (state.vaultItems || []).find(i => i.id === state.currentPreviewId);
+      if (stillThere) {
+        await openPreviewModal(stillThere.id, {
+          skipHistoryPush: true,
+          restorePreviewHistory: state.previewHistory,
+          preserveScroll: true
+        });
+      } else {
+        state.currentPreviewId = null;
+        state.previewHistory = [];
+        switchView(DOM.viewVault);
+      }
+    }
+
+    const sidebarViewId = (activeId === 'view-preview' || activeId === 'view-item-edit')
+      ? getSidebarViewForTransientState()
+      : activeId;
+    setSidebarActiveForState(sidebarViewId);
+  }
+
+  async function restoreActivePageFromSession(options = {}) {
+    const { hasPendingSync = false } = options;
+
+    const savedViewMode = sessionStorage.getItem('cipher_view_mode');
+    if (savedViewMode === 'list' || savedViewMode === 'grid') {
+      state.currentViewMode = savedViewMode;
+      if (DOM.btnViewGrid) DOM.btnViewGrid.classList.toggle('active', savedViewMode === 'grid');
+      if (DOM.btnViewList) DOM.btnViewList.classList.toggle('active', savedViewMode === 'list');
+    }
+
+    const savedSort = sessionStorage.getItem('cipher_sort_by');
+    if (savedSort && DOM.sortSelect) {
+      const hasOption = Array.from(DOM.sortSelect.options).some(o => o.value === savedSort);
+      if (hasOption) {
+        state.sortBy = savedSort;
+        DOM.sortSelect.value = savedSort;
+      }
+    }
+
+    const savedSearch = sessionStorage.getItem('cipher_search_query');
+    if (savedSearch) {
+      state.searchQuery = savedSearch;
+      if (DOM.searchInput) DOM.searchInput.value = savedSearch;
+      if (DOM.clearSearch) DOM.clearSearch.classList.remove('hidden');
+    }
+
+    const savedCat = sessionStorage.getItem('cipher_active_category');
+    if (savedCat) {
+      const builtinCats = new Set(['all', 'login', 'card', 'bank', 'note', 'favorite', 'archive', 'trash']);
+      const isValidCustom = (state.customCategories || []).some(c => c.id === savedCat);
+      if (builtinCats.has(savedCat) || isValidCustom || hasPendingSync) {
+        state.currentCategory = savedCat;
+      } else {
+        state.currentCategory = 'all';
+        sessionStorage.setItem('cipher_active_category', 'all');
+      }
+    }
+
+    const savedTag = sessionStorage.getItem('cipher_active_tag');
+    if (savedTag) {
+      state.selectedTag = savedTag;
+    }
+
+    try {
+      const rawNavHistory = sessionStorage.getItem('cipher_nav_history');
+      if (rawNavHistory) {
+        const parsedHistory = JSON.parse(rawNavHistory);
+        if (Array.isArray(parsedHistory)) {
+          state.navHistory = parsedHistory
+            .filter(h => h && typeof h === 'object' && typeof h.viewId === 'string')
+            .slice(-30);
+        }
+      }
+    } catch (_) {
+      state.navHistory = [];
+    }
+
+    const savedSettingsSubcat = sessionStorage.getItem('cipher_active_settings_subcat') || 'menu';
+    const savedView = sessionStorage.getItem('cipher_active_view') || 'view-vault';
+    const savedPreviewId = sessionStorage.getItem('cipher_active_preview_id');
+    const savedEditId = sessionStorage.getItem('cipher_active_edit_id');
+    const savedScrollTop = parseInt(sessionStorage.getItem('cipher_active_scroll_top') || '0', 10) || 0;
+
+    let savedPreviewHistory = [];
+    try {
+      const rawPrevHist = sessionStorage.getItem('cipher_active_preview_history');
+      if (rawPrevHist) {
+        const parsedPrevHist = JSON.parse(rawPrevHist);
+        if (Array.isArray(parsedPrevHist)) {
+          savedPreviewHistory = parsedPrevHist.filter(h => h && h.id);
+        }
+      }
+    } catch (_) {}
+
+    await renderVault();
+
+    if (savedView === 'view-preview' && savedPreviewId) {
+      const targetItem = (state.vaultItems || []).find(i => i.id === savedPreviewId);
+      if (targetItem) {
+        await openPreviewModal(savedPreviewId, {
+          skipHistoryPush: true,
+          restorePreviewHistory: savedPreviewHistory,
+          preserveScroll: true
+        });
+        setSidebarActiveForState(getSidebarViewForTransientState());
+        applyRestoredScrollTop(savedScrollTop);
+        return;
+      }
+      if (hasPendingSync) {
+        state._pendingSessionRestore = {
+          viewId: 'view-preview',
+          previewId: savedPreviewId,
+          previewHistory: savedPreviewHistory,
+          scrollTop: savedScrollTop
+        };
+        setSidebarActiveForState('view-vault');
+        switchView(DOM.viewVault, { preserveScroll: true, preserveSessionIds: true });
+        return;
+      }
+    } else if (savedView === 'view-item-edit' && savedEditId) {
+      if (savedEditId === '__new__') {
+        openAddModal({ skipHistoryPush: true, preserveScroll: true });
+        setSidebarActiveForState(getSidebarViewForTransientState());
+        applyRestoredScrollTop(savedScrollTop);
+        return;
+      }
+      const editItem = (state.vaultItems || []).find(i => i.id === savedEditId);
+      if (editItem) {
+        openEditModal(savedEditId, { skipHistoryPush: true, preserveScroll: true });
+        setSidebarActiveForState(getSidebarViewForTransientState());
+        applyRestoredScrollTop(savedScrollTop);
+        return;
+      }
+      if (hasPendingSync) {
+        state._pendingSessionRestore = {
+          viewId: 'view-item-edit',
+          editId: savedEditId,
+          scrollTop: savedScrollTop
+        };
+        setSidebarActiveForState('view-vault');
+        switchView(DOM.viewVault, { preserveScroll: true, preserveSessionIds: true });
+        return;
+      }
+    } else if (savedView === 'view-settings') {
+      setSettingsSubcategory(savedSettingsSubcat, { pushHistory: false, scrollTop: false });
+      setSidebarActiveForState('view-settings');
+      switchView(DOM.viewSet, { preserveScroll: true });
+      applyRestoredScrollTop(savedScrollTop);
+      return;
+    } else if (savedView === 'view-security') {
+      setSidebarActiveForState('view-security');
+      renderSecurityAudit();
+      switchView(DOM.viewSec, { preserveScroll: true });
+      applyRestoredScrollTop(savedScrollTop);
+      return;
+    } else if (savedView === 'view-authenticator') {
+      setSidebarActiveForState('view-authenticator');
+      render2FAAuthenticatorView();
+      switchView(DOM.viewAuth, { preserveScroll: true });
+      applyRestoredScrollTop(savedScrollTop);
+      return;
+    } else if (savedView === 'view-generator') {
+      setSidebarActiveForState('view-generator');
+      switchView(DOM.viewGen, { preserveScroll: true });
+      applyRestoredScrollTop(savedScrollTop);
+      return;
+    } else if (savedView === 'view-developer') {
+      setSidebarActiveForState('view-developer');
+      switchView(DOM.viewDev, { preserveScroll: true });
+      applyRestoredScrollTop(savedScrollTop);
+      return;
+    }
+
+    setSettingsSubcategory('menu', { pushHistory: false, scrollTop: false });
+    setSidebarActiveForState('view-vault');
+    switchView(DOM.viewVault, { preserveScroll: true });
+    applyRestoredScrollTop(savedScrollTop);
   }
 
   function updateGeneratorView() {
@@ -8301,16 +8658,17 @@
       }
     });
 
+    const hasGhToken = !!localStorage.getItem('cipher_gh_token');
     updateGitHubSyncStatusUI();
-    setSettingsSubcategory('menu', { pushHistory: false });
-    await renderVault();
     updateGeneratorView();
+    await restoreActivePageFromSession({ hasPendingSync: hasGhToken });
+    startTOTPTimer();
     try {
-      window.history.replaceState({ pnApp: true, depth: 0 }, '', window.location.pathname + window.location.search);
+      window.history.replaceState({ pnApp: true, depth: state.navHistory.length }, '', window.location.pathname + window.location.search);
     } catch (_) {}
 
     // Auto sync in background if token exists (pull & merge, never wipe cloud)
-    if (localStorage.getItem('cipher_gh_token')) {
+    if (hasGhToken) {
       syncVaultToGitHub(true, { mode: 'merge' });
     }
     

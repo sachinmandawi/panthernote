@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612172115">
+  <link rel="stylesheet" href="styles.css?v=202612172210">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -223,10 +223,12 @@
     <!-- SIDEBAR NAVIGATION -->
     <aside class="sidebar glass-sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-icon-small" style="display:flex; align-items:center; justify-content:center;">
-          <img src="favicon.png" style="width:22px; height:22px; object-fit:contain;" alt="PantherNote">
-        </div>
-        <span class="brand-name">PantherNote</span>
+        <button type="button" id="btn-sidebar-home" class="sidebar-brand-home" title="Go to Home (All Items)">
+          <div class="brand-icon-small" style="display:flex; align-items:center; justify-content:center;">
+            <img src="favicon.png" style="width:22px; height:22px; object-fit:contain;" alt="PantherNote">
+          </div>
+          <span class="brand-name">PantherNote</span>
+        </button>
         <button id="mobile-menu-close" class="btn-icon mobile-only">
           <i class="fa-solid fa-xmark"></i>
         </button>
@@ -1388,7 +1390,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612172115"></script>
+  <script src="app.js?v=202612172210"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(14px);">

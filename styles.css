@@ -419,9 +419,40 @@ body {
   padding: 1rem 1rem;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--border-color);
   position: relative;
+}
+
+.sidebar-brand-home {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+  margin: -0.25rem -0.4rem;
+  border-radius: 8px;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.sidebar-brand-home:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sidebar-brand-home:active {
+  transform: scale(0.985);
+}
+
+.sidebar-brand-home:focus-visible {
+  outline: 2px solid var(--accent-color, #06b6d4);
+  outline-offset: 2px;
 }
 
 .brand-icon-small {
@@ -444,6 +475,9 @@ body {
   color: #ffffff;
   letter-spacing: -0.01em;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 
@@ -6134,8 +6168,9 @@ html, body {
 }
 
 @media (max-width: 768px) {
-  #linked-item-search {
-    font-size: 16px;
+  #linked-item-search,
+  #quick-label-search {
+    font-size: 16px !important;
   }
 }
 
