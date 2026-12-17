@@ -1217,7 +1217,7 @@
         let ordersToPush = localOrders;
         let shouldPush = true;
 
-        const remoteSettings = (remote.data.settings && typeof remote.data.settings === 'object') ? remote.data.settings : null;
+        const remoteSettings = (remote.data && remote.data.settings && typeof remote.data.settings === 'object') ? remote.data.settings : null;
         if (remoteSettings && remoteSettings.outdatedPasswordDays !== undefined) {
           const remoteSetTs = getTimeVal(remoteSettings.updatedAt);
           if (localItems.length === 0 || remoteSetTs > (state.outdatedDaysUpdatedAt || 0)) {
@@ -1239,8 +1239,44 @@
           }
         }
 
+        const remoteEpoch = Number(remote.data?.vaultEpoch) || 0;
+        const localEpoch = parseInt(localStorage.getItem('cipher_vault_epoch') || '0', 10) || 0;
+
         if (mode === 'merge' && remote.exists && remote.data && Array.isArray(remote.data.items)) {
-          if (localItems.length === 0 && localCats.length === 0) {
+          if (remoteEpoch > localEpoch) {
+            const preservedNew = (localItems || []).map(normalizeSyncItem).filter(li => {
+              const ts = Math.max(getTimeVal(li.createdAt), getTimeVal(li.updatedAt));
+              return ts >= remoteEpoch;
+            });
+            const remoteIds = new Set((remote.data.items || []).map(i => String(i.id)));
+            const extrasToAdd = preservedNew.filter(li => !remoteIds.has(String(li.id)));
+            state.vaultItems = [
+              ...remote.data.items.map(normalizeSyncItem),
+              ...extrasToAdd
+            ];
+            state.customCategories = Array.isArray(remote.data.categories)
+              ? remote.data.categories
+              : (Array.isArray(remote.data.customCategories) ? remote.data.customCategories : []);
+            state.customOrders = (remote.data.customOrders && typeof remote.data.customOrders === 'object')
+              ? remote.data.customOrders
+              : {};
+            localStorage.setItem('cipher_vault_epoch', String(remoteEpoch));
+            saveLocalData();
+            await refreshViewsAfterSync();
+            if (extrasToAdd.length === 0) {
+              localStorage.setItem('cipher_last_sync_at', String(Date.now()));
+              updateLastSyncTimeUI();
+              updateGitHubSyncStatusUI();
+              if (!silent) {
+                showToast(`Synced! Loaded ${state.vaultItems.length} item(s) from GitHub`, 'success');
+              }
+              return { ok: true, pulled: true, count: state.vaultItems.length, resetSynced: true };
+            }
+            itemsToPush = state.vaultItems;
+            catsToPush = state.customCategories;
+            ordersToPush = state.customOrders;
+            shouldPush = true;
+          } else if (localItems.length === 0 && localCats.length === 0) {
             state.vaultItems = remote.data.items.map(normalizeSyncItem);
             state.customCategories = Array.isArray(remote.data.categories)
               ? remote.data.categories
@@ -1248,6 +1284,9 @@
             state.customOrders = (remote.data.customOrders && typeof remote.data.customOrders === 'object')
               ? remote.data.customOrders
               : {};
+            if (remoteEpoch > 0) {
+              localStorage.setItem('cipher_vault_epoch', String(remoteEpoch));
+            }
             saveLocalData();
             await refreshViewsAfterSync();
             shouldPush = false;
@@ -1258,31 +1297,39 @@
               showToast(`Synced! Loaded ${state.vaultItems.length} item(s) from GitHub`, 'success');
             }
             return { ok: true, pulled: true, count: state.vaultItems.length };
+          } else {
+            const merged = mergeVaultStates(localItems, localCats, localOrders, remote.data);
+            itemsToPush = merged.items;
+            catsToPush = merged.categories;
+            ordersToPush = merged.customOrders;
+
+            if (merged.hasLocalChanges) {
+              state.vaultItems = merged.items;
+              state.customCategories = merged.categories;
+              state.customOrders = merged.customOrders;
+              saveLocalData();
+              await refreshViewsAfterSync();
+            }
+
+            const remoteDays = remoteSettings && remoteSettings.outdatedPasswordDays !== undefined
+              ? normalizeOutdatedDays(remoteSettings.outdatedPasswordDays)
+              : null;
+            const remoteTagColorsJson = remoteSettings && remoteSettings.tagColors
+              ? JSON.stringify(normalizeTagColorsMap(remoteSettings.tagColors))
+              : '{}';
+            const localTagColorsJson = JSON.stringify(normalizeTagColorsMap(state.tagColors || {}));
+            const settingsDiffer = ((state.outdatedDaysUpdatedAt || 0) > 0 && remoteDays !== getOutdatedPasswordDays()) ||
+              ((state.tagColorsUpdatedAt || 0) > 0 && remoteTagColorsJson !== localTagColorsJson);
+            shouldPush = merged.hasRemoteDiff || settingsDiffer;
           }
+        }
 
-          const merged = mergeVaultStates(localItems, localCats, localOrders, remote.data);
-          itemsToPush = merged.items;
-          catsToPush = merged.categories;
-          ordersToPush = merged.customOrders;
-
-          if (merged.hasLocalChanges) {
-            state.vaultItems = merged.items;
-            state.customCategories = merged.categories;
-            state.customOrders = merged.customOrders;
-            saveLocalData();
-            await refreshViewsAfterSync();
-          }
-
-          const remoteDays = remoteSettings && remoteSettings.outdatedPasswordDays !== undefined
-            ? normalizeOutdatedDays(remoteSettings.outdatedPasswordDays)
-            : null;
-          const remoteTagColorsJson = remoteSettings && remoteSettings.tagColors
-            ? JSON.stringify(normalizeTagColorsMap(remoteSettings.tagColors))
-            : '{}';
-          const localTagColorsJson = JSON.stringify(normalizeTagColorsMap(state.tagColors || {}));
-          const settingsDiffer = ((state.outdatedDaysUpdatedAt || 0) > 0 && remoteDays !== getOutdatedPasswordDays()) ||
-            ((state.tagColorsUpdatedAt || 0) > 0 && remoteTagColorsJson !== localTagColorsJson);
-          shouldPush = merged.hasRemoteDiff || settingsDiffer;
+        const effectiveEpoch = Math.max(
+          parseInt(localStorage.getItem('cipher_vault_epoch') || '0', 10) || 0,
+          Number(remote.data?.vaultEpoch) || 0
+        );
+        if (effectiveEpoch > 0) {
+          localStorage.setItem('cipher_vault_epoch', String(effectiveEpoch));
         }
 
         if (!shouldPush) {
@@ -1296,6 +1343,7 @@
         const vaultPayload = {
           version: '1.0.0',
           updatedAt: Date.now(),
+          vaultEpoch: effectiveEpoch,
           items: itemsToPush,
           categories: catsToPush,
           customOrders: ordersToPush,
@@ -8020,6 +8068,7 @@
       localStorage.removeItem('cipher_custom_orders');
       localStorage.removeItem('cipher_outdated_days');
       localStorage.removeItem('cipher_outdated_days_updated_at');
+      localStorage.removeItem('cipher_vault_epoch');
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
@@ -8037,7 +8086,8 @@
 
       try {
         const remote = await fetchPlainRemoteVault(token, username);
-        const vaultPayload = { version: '1.0.0', updatedAt: Date.now(), items: [], categories: [], customOrders: {} };
+        const wipeEpoch = Date.now();
+        const vaultPayload = { version: '1.0.0', updatedAt: wipeEpoch, vaultEpoch: wipeEpoch, items: [], categories: [], customOrders: {} };
         const contentStr = JSON.stringify(vaultPayload, null, 2);
         const contentBase64 = encodeUtf8Base64(contentStr);
 
@@ -8068,10 +8118,11 @@
       
       const token = localStorage.getItem('cipher_gh_token');
       const username = localStorage.getItem('cipher_gh_username') || 'sachinmandawi';
+      const purgeEpoch = Date.now();
       if (token) {
         try {
           const remote = await fetchPlainRemoteVault(token, username);
-          const vaultPayload = { version: '1.0.0', updatedAt: Date.now(), items: [], categories: [], customOrders: {} };
+          const vaultPayload = { version: '1.0.0', updatedAt: purgeEpoch, vaultEpoch: purgeEpoch, items: [], categories: [], customOrders: {} };
           const contentStr = JSON.stringify(vaultPayload, null, 2);
           const contentBase64 = encodeUtf8Base64(contentStr);
           const putRes = await fetch(`https://api.github.com/repos/${username}/panthernote-db/contents/vault.json`, {
@@ -8099,6 +8150,7 @@
       localStorage.removeItem('cipher_custom_orders');
       localStorage.removeItem('cipher_outdated_days');
       localStorage.removeItem('cipher_outdated_days_updated_at');
+      localStorage.setItem('cipher_vault_epoch', String(purgeEpoch));
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
