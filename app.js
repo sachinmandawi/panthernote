@@ -963,6 +963,12 @@
   function normalizeSyncItem(item) {
     if (!item || typeof item !== 'object') return item;
     const copy = { ...item };
+    if (copy.title && typeof copy.title === 'string' && copy.title.includes('\\')) {
+      copy.title = cleanNotionTitle(copy.title);
+    }
+    if (copy.title && typeof copy.title === 'string') {
+      copy.title = copy.title.trim();
+    }
     if (typeof copy.tags === 'string') {
       copy.tags = copy.tags.split(/[,#\s]+/).map(t => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean);
     } else if (!Array.isArray(copy.tags)) {
@@ -1665,6 +1671,16 @@
   function getBrandColorStyle(iconId = '') {
     if (!iconId) return '';
     const id = iconId.toLowerCase();
+
+    const nclrMatch = id.match(/\bnclr-(red|blue|purple|orange|yellow|green|gray|pink|brown|default)\b/);
+    if (nclrMatch) {
+      const nMap = {
+        red: '#eb5757', blue: '#529cca', purple: '#9a6dd7', orange: '#ffa344',
+        yellow: '#ffdc49', green: '#4dab9a', gray: '#9b9a97', pink: '#e255a1',
+        brown: '#ba856f', default: '#d4d4d2'
+      };
+      return `color:${nMap[nclrMatch[1]] || '#d4d4d2'};`;
+    }
 
     // Developer & Cloud Platforms
     if (id.includes('render')) return 'color:#46E3B7;';
@@ -2592,6 +2608,74 @@
     return `notion-pill-${pal[h % pal.length]}`;
   }
 
+  function sortNotionRowsSmart(rows, schemaCols, sortState = null) {
+    const arr = Array.isArray(rows) ? [...rows] : [];
+    if (arr.length <= 1) return arr;
+
+    const getValForCol = (item, colKey) => {
+      if (colKey === '__name__') return cleanNotionTitle(item.title || '').trim();
+      const sc = (schemaCols || []).find(c => String(c.name || '').toLowerCase() === String(colKey || '').toLowerCase());
+      const cf = Array.isArray(item.customFields) ? item.customFields.find(f => String(f.label || '').toLowerCase() === String(colKey || '').toLowerCase()) : null;
+      if (cf) return String(cf.value || '').trim();
+      if (sc && sc.key) return String(item[sc.key] || '').trim();
+      return '';
+    };
+
+    if (sortState && sortState.col) {
+      const dir = sortState.dir === 'desc' ? -1 : 1;
+      const sc = (schemaCols || []).find(c => String(c.name || '').toLowerCase() === String(sortState.col).toLowerCase());
+      return arr.sort((a, b) => {
+        const va = getValForCol(a, sortState.col);
+        const vb = getValForCol(b, sortState.col);
+        if (!va && !vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        if (sc && sc.type === 'number') {
+          const na = parseFloat(va.replace(/[^\d.-]/g, ''));
+          const nb = parseFloat(vb.replace(/[^\d.-]/g, ''));
+          if (!isNaN(na) && !isNaN(nb)) return (na - nb) * dir;
+        }
+        return va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+      });
+    }
+
+    // Smart natural Notion order when DB titles represent numbered chapters, months, weeks, days, or times
+    const monthRank = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+    const dayRank = { monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6, sunday: 7 };
+    let numCount = 0, monthCount = 0, dayCount = 0, timeCount = 0, weekCount = 0;
+    const sample = arr.slice(0, 25);
+    sample.forEach(r => {
+      const t = cleanNotionTitle(r.title || '').trim();
+      const tl = t.toLowerCase();
+      if (/^\d+\s*[\.\)\-:]/.test(t)) numCount++;
+      if (monthRank[tl]) monthCount++;
+      if (dayRank[tl]) dayCount++;
+      if (/^week\s*\d+$/i.test(tl)) weekCount++;
+      if (/^\d{1,2}:\d{2}$/.test(t)) timeCount++;
+    });
+    const half = Math.max(2, Math.floor(sample.length * 0.5));
+    if (monthCount >= half) {
+      return arr.sort((a, b) => (monthRank[cleanNotionTitle(a.title || '').trim().toLowerCase()] || 99) - (monthRank[cleanNotionTitle(b.title || '').trim().toLowerCase()] || 99));
+    }
+    if (dayCount >= half) {
+      return arr.sort((a, b) => (dayRank[cleanNotionTitle(a.title || '').trim().toLowerCase()] || 99) - (dayRank[cleanNotionTitle(b.title || '').trim().toLowerCase()] || 99));
+    }
+    if (timeCount >= half) {
+      const toMin = (s) => {
+        const m = String(s || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+        if (!m) return 9999;
+        let h = parseInt(m[1], 10);
+        if (h < 5) h += 24;
+        return h * 60 + parseInt(m[2], 10);
+      };
+      return arr.sort((a, b) => toMin(cleanNotionTitle(a.title || '')) - toMin(cleanNotionTitle(b.title || '')));
+    }
+    if (numCount >= half || weekCount >= half) {
+      return arr.sort((a, b) => cleanNotionTitle(a.title || '').trim().localeCompare(cleanNotionTitle(b.title || '').trim(), undefined, { numeric: true, sensitivity: 'base' }));
+    }
+    return arr;
+  }
+
   function updateVaultItemCustomProp(item, propName, nextVal, propType = '', scKey = '') {
     if (!item) return;
     if (scKey && ['username', 'email', 'mobile', 'password', 'url', 'pin'].includes(scKey)) {
@@ -2751,15 +2835,20 @@
     // Escape remaining plain text safely
     work = escapeHtml(work);
 
-    // 4. Notion colors {color:blue}...{/color}
+    // 4. Notion colors & underline {color:blue}...{/color}, {u}...{/u}
     work = work.replace(/\{color:(gray|brown|orange|yellow|green|blue|purple|pink|red)\}([\s\S]*?)\{\/color\}/gi,
       (m, c, inner) => `<span class="notion-color-txt-${c.toLowerCase()}">${inner}</span>`);
+    work = work.replace(/\{u\}([\s\S]*?)\{\/u\}/gi, '<u>$1</u>');
 
-    // 5. Bold, Italic, Strike, Highlight
+    // 5. Bold, Italic, Strike, Highlight, Inline Math ($V_{max}$)
     work = work.replace(/\*\*([^\n*][\s\S]*?)\*\*/g, '<strong>$1</strong>');
     work = work.replace(/(^|[^\*])\*([^\n*]+?)\*(?!\*)/g, '$1<em>$2</em>');
     work = work.replace(/~~([^\n~][\s\S]*?)~~/g, '<s>$1</s>');
     work = work.replace(/==([^\n=][\s\S]*?)==/g, '<mark class="notion-highlight-chip">$1</mark>');
+    work = work.replace(/\$([A-Za-z][^$\n]{0,42})\$/g, (m, expr) => {
+      const pretty = expr.replace(/\_\{([^{}]+)\}/g, '$1').replace(/\^\{([^{}]+)\}/g, '^$1');
+      return `<span class="notion-inline-math">${pretty}</span>`;
+    });
 
     // 6. Auto-link bare URLs
     work = work.replace(/(https?:\/\/[^\s<>"'\u0001\u0002]+)/gi, (u) => {
@@ -3354,7 +3443,8 @@
         ? activeDbCat.schemaProps.slice(0, 8)
         : null;
       const limit = Math.max(200, state.vaultRenderLimit || 200);
-      const visibleRows = items.slice(0, limit);
+      const sortedTableItems = sortNotionRowsSmart(items, schemaCols, state.vaultTableSort);
+      const visibleRows = sortedTableItems.slice(0, limit);
 
       const getTablePropCell = (it, propDef) => {
         const cf = Array.isArray(it.customFields) ? it.customFields.find(f => String(f.label || '').toLowerCase() === String(propDef.name || '').toLowerCase()) : null;
@@ -3404,14 +3494,15 @@
         `;
       };
 
+      const sortArrow = (k) => (state.vaultTableSort?.col === k ? `<span class="notion-sort-arrow">${state.vaultTableSort.dir === 'desc' ? '↓' : '↑'}</span>` : '');
       const wrap = document.createElement('div');
       wrap.className = 'notion-db-table-wrap';
       wrap.innerHTML = `
         <table class="notion-db-table">
           <thead>
             <tr>
-              <th><i class="fa-solid fa-font" style="margin-right:0.35rem;"></i>Name</th>
-              ${schemaCols ? schemaCols.map(c => `<th>${escapeHtml(c.name)}</th>`).join('') : `
+              <th class="notion-db-sort-th" data-tbl-sort="__name__"><i class="fa-solid fa-font" style="margin-right:0.35rem;"></i>Name${sortArrow('__name__')}</th>
+              ${schemaCols ? schemaCols.map(c => `<th class="notion-db-sort-th" data-tbl-sort="${escapeHtml(c.name)}">${escapeHtml(c.name)}${sortArrow(c.name)}</th>`).join('') : `
                 <th><i class="fa-regular fa-folder" style="margin-right:0.35rem;"></i>Category</th>
                 <th><i class="fa-regular fa-user" style="margin-right:0.35rem;"></i>Account / Info</th>
                 <th><i class="fa-solid fa-key" style="margin-right:0.35rem;"></i>Secret</th>
@@ -3488,6 +3579,20 @@
       });
       wrap.querySelector('#btn-db-new-row')?.addEventListener('click', () => {
         openAddModal();
+      });
+      wrap.querySelectorAll('[data-tbl-sort]').forEach(th => {
+        th.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const col = th.dataset.tblSort;
+          if (!state.vaultTableSort || state.vaultTableSort.col !== col) {
+            state.vaultTableSort = { col, dir: 'asc' };
+          } else if (state.vaultTableSort.dir === 'asc') {
+            state.vaultTableSort = { col, dir: 'desc' };
+          } else {
+            state.vaultTableSort = null;
+          }
+          renderVault();
+        });
       });
       wrap.querySelectorAll('.btn-tbl-chk').forEach(chk => {
         chk.addEventListener('click', e => e.stopPropagation());
@@ -6188,12 +6293,14 @@
       const clone = { ...b };
       delete clone._viewMode;
       delete clone._filter;
+      delete clone._sort;
+      delete clone._imgFailed;
       if (Array.isArray(b.rows)) clone.rows = b.rows.map(r => [...r]);
       if (Array.isArray(b.children)) clone.children = sanitizeNotionBlocksForSave(b.children);
       if (Array.isArray(b.columns)) clone.columns = b.columns.map(col => sanitizeNotionBlocksForSave(col));
       const keepEmpty = ['divider', 'table', 'columns', 'child_page', 'child_db', 'media', 'embed', 'button'].includes(b.type);
       if (keepEmpty) { out.push(clone); continue; }
-      if (b.type === 'toggle') {
+      if (b.type === 'toggle' || b.type === 'callout') {
         if ((b.text && b.text.trim()) || (b.body && b.body.trim()) || (clone.children && clone.children.length > 0)) out.push(clone);
         continue;
       }
@@ -7918,7 +8025,7 @@
 
       const viewMode = ['table', 'board', 'list', 'gallery'].includes(blk._viewMode) ? blk._viewMode : 'table';
       const filterQ = String(blk._filter || '').trim().toLowerCase();
-      const rows = filterQ ? allRows.filter(r =>
+      const filteredRows = filterQ ? allRows.filter(r =>
         (r.title && r.title.toLowerCase().includes(filterQ)) ||
         (r.username && r.username.toLowerCase().includes(filterQ)) ||
         (r.email && r.email.toLowerCase().includes(filterQ)) ||
@@ -7927,6 +8034,7 @@
       ) : allRows;
 
       const schemaCols = (dbCat && Array.isArray(dbCat.schemaProps) && dbCat.schemaProps.length > 0) ? dbCat.schemaProps.slice(0, 8) : null;
+      const rows = sortNotionRowsSmart(filteredRows, schemaCols, blk._sort);
       const box = document.createElement('div');
       box.className = 'notion-inline-db-block';
       const titleStr = blk.title || dbCat?.name || 'Database';
@@ -7970,9 +8078,10 @@
         return `<td class="${sc.readOnly ? '' : 'idb-editable-cell'}" data-item-id="${escapeHtml(r.id)}" data-prop="${escapeHtml(sc.name)}" data-ptype="${escapeHtml(sc.type || '')}" title="${sc.readOnly ? escapeHtml(String(v)) : 'Double-click to edit'}" style="max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(String(v).slice(0, 50))}</td>`;
       };
 
+      const idbSortArrow = (k) => (blk._sort?.col === k ? `<span class="notion-sort-arrow">${blk._sort.dir === 'desc' ? '↓' : '↑'}</span>` : '');
       const colHeaders = schemaCols
-        ? `<th>Name</th>${schemaCols.map(c => `<th>${escapeHtml(c.name)}</th>`).join('')}<th></th>`
-        : `<th>Name</th><th>Info</th><th>Secret</th><th>Tags</th><th></th>`;
+        ? `<th class="notion-db-sort-th" data-idb-sort="__name__">Name${idbSortArrow('__name__')}</th>${schemaCols.map(c => `<th class="notion-db-sort-th" data-idb-sort="${escapeHtml(c.name)}">${escapeHtml(c.name)}${idbSortArrow(c.name)}</th>`).join('')}<th></th>`
+        : `<th class="notion-db-sort-th" data-idb-sort="__name__">Name${idbSortArrow('__name__')}</th><th>Info</th><th>Secret</th><th>Tags</th><th></th>`;
 
       const rowHtml = rows.slice(0, 60).map(r => {
         const secVal = r.password || r.pin || r.cvv || (Array.isArray(r.customFields) && r.customFields.find(f => f.isSecret && f.value)?.value) || '';
@@ -8137,6 +8246,16 @@
         tBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           blk._viewMode = tBtn.dataset.idbV;
+          renderNotionBlocks();
+        });
+      });
+      box.querySelectorAll('[data-idb-sort]').forEach(th => {
+        th.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const col = th.dataset.idbSort;
+          if (!blk._sort || blk._sort.col !== col) blk._sort = { col, dir: 'asc' };
+          else if (blk._sort.dir === 'asc') blk._sort = { col, dir: 'desc' };
+          else blk._sort = null;
           renderNotionBlocks();
         });
       });
@@ -8458,11 +8577,47 @@
         e.currentTarget.textContent = blk.icon;
         markNotionDirty(true);
       });
-      wrap.appendChild(createNotionInlineEditable(blk, {
-        placeholder: 'Write important callout note...',
-        allowEnterNewline: true,
-        bindFn: bindTextBlockEvents
-      }));
+      const bodyCol = document.createElement('div');
+      bodyCol.className = 'notion-callout-body-col';
+      const hasKids = Array.isArray(blk.children) && blk.children.length > 0;
+      if ((blk.text && blk.text.trim()) || !hasKids) {
+        bodyCol.appendChild(createNotionInlineEditable(blk, {
+          placeholder: 'Write important callout note...',
+          allowEnterNewline: true,
+          bindFn: bindTextBlockEvents
+        }));
+      }
+      if (hasKids) {
+        const chWrap = document.createElement('div');
+        chWrap.className = 'notion-callout-children';
+        let cNum = 0;
+        blk.children.forEach((ch, chIdx) => {
+          if (ch.type === 'numbered') cNum += 1;
+          else cNum = 0;
+          const chRow = document.createElement('div');
+          chRow.className = 'notion-block-row notion-nested-row';
+          chRow.dataset.blockType = ch.type;
+          const chContent = document.createElement('div');
+          const chTxtClr = ch.textColor && ch.textColor !== 'default' ? ` notion-color-txt-${ch.textColor}` : '';
+          chContent.className = 'notion-block-content' + (ch.color && ch.color !== 'default' ? ` notion-color-${ch.color}` : '') + chTxtClr;
+          chContent.style.flex = '1';
+          renderSingleNotionBlockContent(ch, chContent, { nested: true, list: blk.children, idx: chIdx, numCount: cNum });
+          chRow.appendChild(chContent);
+          if (!notionState.locked) {
+            const miniActs = document.createElement('div');
+            miniActs.className = 'notion-nested-mini-acts';
+            miniActs.innerHTML = `<button type="button" class="notion-gutter-btn btn-n-menu" title="Block options"><i class="fa-solid fa-ellipsis"></i></button>`;
+            miniActs.querySelector('.btn-n-menu').addEventListener('click', (e) => {
+              e.stopPropagation();
+              openNotionBlockMenu(chIdx, e.currentTarget, blk.children);
+            });
+            chRow.appendChild(miniActs);
+          }
+          chWrap.appendChild(chRow);
+        });
+        bodyCol.appendChild(chWrap);
+      }
+      wrap.appendChild(bodyCol);
       content.appendChild(wrap);
       return;
     }
@@ -8525,6 +8680,8 @@
         const tr = document.createElement('tr');
         (Array.isArray(r) ? r : []).forEach((cellVal, cIdx) => {
           const td = document.createElement('td');
+          if (rIdx === 0 && blk.hasColHeader !== false) td.classList.add('is-col-header');
+          if (cIdx === 0 && blk.hasRowHeader) td.classList.add('is-row-header');
           const inp = document.createElement('input');
           inp.type = 'text';
           inp.readOnly = !!notionState.locked;
@@ -8655,10 +8812,10 @@
       row.className = 'notion-block-row';
       row.dataset.blockIdx = String(idx);
       row.dataset.blockType = blk.type;
-      row.setAttribute('draggable', notionState.locked ? 'false' : 'true');
+      row.setAttribute('draggable', 'false');
 
       row.addEventListener('dragstart', (e) => {
-        if (notionState.locked) { e.preventDefault(); return; }
+        if (notionState.locked || row.getAttribute('draggable') !== 'true') { e.preventDefault(); return; }
         row.classList.add('dragging-block');
         if (e.dataTransfer) {
           e.dataTransfer.setData('text/plain', String(idx));
@@ -8666,6 +8823,7 @@
         }
       });
       row.addEventListener('dragend', () => {
+        row.setAttribute('draggable', 'false');
         row.classList.remove('dragging-block');
         container.querySelectorAll('.notion-block-row').forEach(r => r.classList.remove('drag-over-block'));
       });
@@ -8696,8 +8854,16 @@
         e.stopPropagation();
         openNotionSlashMenu(idx, e.currentTarget, { mode: 'gutter' });
       });
-      gutter.querySelector('.notion-gutter-drag').addEventListener('click', (e) => {
+      const dragHandleBtn = gutter.querySelector('.notion-gutter-drag');
+      dragHandleBtn.addEventListener('mousedown', () => {
+        if (!notionState.locked) row.setAttribute('draggable', 'true');
+      });
+      dragHandleBtn.addEventListener('mouseup', () => {
+        row.setAttribute('draggable', 'false');
+      });
+      dragHandleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        row.setAttribute('draggable', 'false');
         openNotionBlockMenu(idx, e.currentTarget);
       });
       row.appendChild(gutter);
@@ -8983,21 +9149,27 @@
     ];
     const itemById = new Map((state.vaultItems || []).filter(Boolean).map(v => [String(v.id), v]));
     const pages = (state.vaultItems || []).filter(i => i && !i.deleted).map(i => {
+      const cleanT = cleanNotionTitle(i.title || 'Untitled');
       const pObj = (i.parentId && i.parentId !== 'workspace') ? itemById.get(String(i.parentId)) : null;
       const gpObj = (pObj && pObj.parentId && pObj.parentId !== 'workspace') ? itemById.get(String(pObj.parentId)) : null;
-      const trail = [gpObj?.title, pObj?.title].filter(Boolean).join(' › ');
+      const trail = [gpObj?.title, pObj?.title].filter(Boolean).map(t => cleanNotionTitle(t)).join(' › ');
       const cat = getItemCategoryDisplayName(i.type);
       const subParts = [trail ? `${trail} (${cat})` : cat, i.username || i.email || ''].filter(Boolean);
+      const rankBoost = (i.isNotionRoot ? 0 : (i.isDbRow ? (/^\d{2}:\d{2}$/.test(cleanT) ? 3 : 2) : 1));
       return {
         kind: 'page',
         id: i.id,
-        title: i.title || 'Untitled',
+        title: cleanT || 'Untitled',
         sub: subParts.join(' · '),
+        rankBoost,
         iconHtml: getIconHtml(i),
         run: () => openPreviewModal(i.id)
       };
     });
-    const matchedPages = pages.filter(p => !q || p.title.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, 12);
+    const matchedPages = pages
+      .filter(p => !q || p.title.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q))
+      .sort((a, b) => a.rankBoost - b.rankBoost || a.title.localeCompare(b.title, undefined, { numeric: true }))
+      .slice(0, 14);
     const matchedActions = actions.filter(a => !q || a.title.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q));
     return q ? [...matchedPages, ...matchedActions] : [...matchedActions.slice(0, 2), ...matchedPages.slice(0, 8), ...matchedActions.slice(2)];
   }

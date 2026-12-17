@@ -8568,3 +8568,52 @@ html, body {
     min-width: 240px;
   }
 }
+
+.notion-callout-body-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.notion-callout-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.notion-block-table td.is-col-header {
+  background: rgba(255, 255, 255, 0.055);
+}
+.notion-block-table td.is-col-header .notion-table-cell-input {
+  font-weight: 600;
+  color: #ffffff;
+}
+.notion-block-table td.is-row-header {
+  background: rgba(255, 255, 255, 0.035);
+}
+.notion-block-table td.is-row-header .notion-table-cell-input {
+  font-weight: 600;
+  color: #f3f3f2;
+}
+.notion-inline-math {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: rgba(154, 109, 215, 0.14);
+  color: #e4d4fc;
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+}
+.notion-db-sort-th {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+.notion-db-sort-th:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.04);
+}
+.notion-sort-arrow {
+  font-size: 0.68rem;
+  margin-left: 0.28rem;
+  color: var(--accent-purple);
+}
