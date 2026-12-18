@@ -426,6 +426,7 @@
     editingLinkedIds: [],
     editingBlocks: [],
     editingParentId: null,
+    editingLocked: false,
     activeFieldKeys: new Set(),
     _pendingSessionRestore: null
   };
@@ -1035,6 +1036,7 @@
     if (!Array.isArray(copy.passwordHistory)) copy.passwordHistory = [];
     if (!Array.isArray(copy.editHistory)) copy.editHistory = [];
     if (copy.parentId === undefined) copy.parentId = null;
+    copy.locked = !!copy.locked;
     return copy;
   }
 
@@ -2285,6 +2287,245 @@
     return allIds.size;
   }
 
+  function getItemOutgoingMentions(item) {
+    if (!item || !Array.isArray(state.vaultItems)) return [];
+    const seen = new Set();
+    const targets = [];
+    extractMentionTitles(item).forEach(title => {
+      const target = findItemByMentionTitle(title);
+      if (target && !target.deleted && String(target.id) !== String(item.id) && !seen.has(String(target.id))) {
+        seen.add(String(target.id));
+        targets.push(target);
+      }
+    });
+    return targets;
+  }
+
+  function buildMentionExcerpt(rawText, mentionNeedle, maxLen = 74) {
+    const clean = String(rawText || '').replace(/@\[([^\]\n]+)\]/g, '@$1').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const cleanNeedle = String(mentionNeedle || '').replace(/^@\[([^\]]+)\]$/, '@$1');
+    const idx = cleanNeedle ? clean.toLowerCase().indexOf(cleanNeedle.toLowerCase()) : -1;
+    if (idx === -1) return clean.length > maxLen ? clean.slice(0, maxLen - 1) + '…' : clean;
+    const start = Math.max(0, idx - 20);
+    const slice = clean.slice(start, start + maxLen);
+    return (start > 0 ? '…' : '') + slice + (start + maxLen < clean.length ? '…' : '');
+  }
+
+  function getBacklinkMatchContext(sourceItem, targetItem) {
+    if (!sourceItem || !targetItem) return 'Linked via Relations';
+    const targetTitle = (targetItem.title || '').trim();
+    const needle = targetTitle ? `@[${targetTitle}]` : '';
+
+    if (needle && sourceItem.notes && sourceItem.notes.toLowerCase().includes(needle.toLowerCase())) {
+      return `Notes: "${buildMentionExcerpt(sourceItem.notes, needle)}"`;
+    }
+    if (needle && Array.isArray(sourceItem.blocks)) {
+      const blockLabels = {
+        heading1: 'Heading',
+        heading2: 'Heading',
+        heading3: 'Heading',
+        checklist: 'Checklist',
+        toggle: 'Toggle',
+        callout: 'Callout',
+        code: 'Code',
+        text: 'Text'
+      };
+      for (const b of sourceItem.blocks) {
+        if (!b || b.type === 'secret') continue;
+        const hitText = (b.content && b.content.toLowerCase().includes(needle.toLowerCase()))
+          ? b.content
+          : ((b.title && b.title.toLowerCase().includes(needle.toLowerCase())) ? b.title : '');
+        if (hitText) {
+          const lbl = blockLabels[b.type] || 'Block';
+          return `${lbl}: "${buildMentionExcerpt(hitText, needle)}"`;
+        }
+      }
+    }
+    if (needle && Array.isArray(sourceItem.customFields)) {
+      for (const cf of sourceItem.customFields) {
+        if (cf && !cf.isSecret && cf.value && cf.value.toLowerCase().includes(needle.toLowerCase())) {
+          return `${cf.label || 'Field'}: "${buildMentionExcerpt(cf.value, needle)}"`;
+        }
+      }
+    }
+    if (Array.isArray(sourceItem.linkedIds) && sourceItem.linkedIds.some(lid => String(lid) === String(targetItem.id))) {
+      return 'Linked via Linked Items relation';
+    }
+    return 'Referenced page';
+  }
+
+  function renderBacklinksGridHtml(backlinks, targetItem) {
+    return `
+      <div class="backlinks-grid">
+        ${backlinks.map(bk => {
+          const sub = bk.username || bk.email || getItemCategoryDisplayName(bk.type);
+          const ctx = getBacklinkMatchContext(bk, targetItem);
+          return `
+            <button type="button" class="backlink-card" data-mention-id="${escapeHtml(bk.id)}" title="Jump to ${escapeHtml(bk.title)}">
+              <div class="backlink-icon">${getIconHtml(bk)}</div>
+              <div class="backlink-info">
+                <span class="backlink-title">${escapeHtml(bk.title)}</span>
+                <span class="backlink-sub">${escapeHtml(getItemCategoryDisplayName(bk.type))}${sub && sub !== getItemCategoryDisplayName(bk.type) ? ' · ' + escapeHtml(sub) : ''}</span>
+                <span class="backlink-context"><i class="fa-solid fa-quote-left" style="font-size:0.6rem; opacity:0.7;"></i><span>${escapeHtml(ctx)}</span></span>
+              </div>
+              <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--text-dim); flex-shrink:0;"></i>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderEditorBacklinksSection(itemOverride = null) {
+    const sec = document.getElementById('editor-backlinks-section');
+    if (!sec) return;
+    const itemId = itemOverride ? itemOverride.id : (DOM.itemId ? DOM.itemId.value : '');
+    const targetItem = itemOverride || (itemId ? state.vaultItems.find(i => String(i.id) === String(itemId)) : null);
+    if (!targetItem) {
+      sec.innerHTML = '';
+      sec.classList.add('hidden');
+      return;
+    }
+    const backlinks = getItemBacklinks(targetItem);
+    if (backlinks.length === 0) {
+      sec.innerHTML = '';
+      sec.classList.add('hidden');
+      return;
+    }
+
+    sec.innerHTML = `
+      <div class="backlinks-header">
+        <i class="fa-solid fa-diagram-project" style="color:var(--accent-cyan);"></i>
+        <span>Linked in (Backlinks)</span>
+        <span class="backlinks-count-pill">${backlinks.length}</span>
+      </div>
+      ${renderBacklinksGridHtml(backlinks, targetItem)}
+    `;
+    sec.classList.remove('hidden');
+
+    sec.querySelectorAll('[data-mention-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tid = btn.dataset.mentionId;
+        if (!tid) return;
+        flushEditorDraftNow();
+        openPreviewModal(tid, { pushHistory: true });
+      });
+    });
+  }
+
+  function guardItemUnlocked(item, actionLabel = 'modify this page') {
+    if (!item || !item.locked) return true;
+    showToast(`"${item.title}" is locked — unlock it first to ${actionLabel}.`, 'warning');
+    return false;
+  }
+
+  function syncEditorLockedInputs() {
+    const canvas = document.getElementById('notion-page-canvas');
+    if (!canvas || !DOM.itemForm) return;
+    const locked = !!state.editingLocked;
+    canvas.classList.toggle('is-page-locked', locked);
+
+    DOM.itemForm.querySelectorAll('input:not([type="hidden"]), textarea').forEach(el => {
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        el.disabled = locked;
+      } else {
+        el.readOnly = locked;
+      }
+    });
+    DOM.itemForm.querySelectorAll('select').forEach(sel => {
+      sel.disabled = locked;
+    });
+    canvas.querySelectorAll('.notion-gutter-drag').forEach(btn => {
+      btn.draggable = !locked;
+    });
+
+    const saveBtn = document.getElementById('btn-item-edit-save');
+    if (saveBtn) {
+      saveBtn.disabled = locked;
+      saveBtn.innerHTML = locked
+        ? '<i class="fa-solid fa-lock"></i> Page Locked'
+        : '<i class="fa-solid fa-floppy-disk"></i> Save Item';
+    }
+  }
+
+  async function setEditorLockedMode(locked, opts = {}) {
+    const nextLocked = !!locked;
+    state.editingLocked = nextLocked;
+
+    const banner = document.getElementById('editor-locked-banner');
+    if (banner) banner.classList.toggle('hidden', !nextLocked);
+
+    const lockBtn = document.getElementById('btn-editor-lock');
+    if (lockBtn) {
+      lockBtn.classList.toggle('is-locked', nextLocked);
+      lockBtn.setAttribute('aria-pressed', nextLocked ? 'true' : 'false');
+      lockBtn.title = nextLocked ? 'Unlock Page (Enable editing)' : 'Lock Page (Read-only protection)';
+      lockBtn.innerHTML = `<i class="fa-solid fa-${nextLocked ? 'lock' : 'lock-open'}"></i>`;
+    }
+
+    if (nextLocked) {
+      closeNotionBlockMenu();
+      closeNotionBlockContextMenu();
+      closeMentionAutocomplete();
+      closeLinkedItemPopover();
+      closeFormatToolbar();
+    }
+
+    syncEditorLockedInputs();
+    updateEditorUndoButtons();
+
+    if (opts.persist && DOM.itemId && DOM.itemId.value) {
+      const idx = state.vaultItems.findIndex(i => String(i.id) === String(DOM.itemId.value));
+      if (idx !== -1 && !!state.vaultItems[idx].locked !== nextLocked) {
+        const target = state.vaultItems[idx];
+        target.locked = nextLocked;
+        target.updatedAt = Date.now();
+        if (!Array.isArray(target.editHistory)) target.editHistory = [];
+        target.editHistory.push({
+          date: Date.now(),
+          action: nextLocked ? 'Page Locked' : 'Page Unlocked',
+          fields: ['Page Lock']
+        });
+        if (target.editHistory.length > 15) target.editHistory = target.editHistory.slice(-15);
+        saveLocalData();
+        renderVault();
+        saveVaultToGitHub(true);
+      }
+    }
+  }
+
+  async function togglePageLock(id) {
+    const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
+    if (idx === -1) return;
+    const item = state.vaultItems[idx];
+    item.locked = !item.locked;
+    item.updatedAt = Date.now();
+    if (!Array.isArray(item.editHistory)) item.editHistory = [];
+    item.editHistory.push({
+      date: Date.now(),
+      action: item.locked ? 'Page Locked' : 'Page Unlocked',
+      fields: ['Page Lock']
+    });
+    if (item.editHistory.length > 15) item.editHistory = item.editHistory.slice(-15);
+
+    saveLocalData();
+    await renderVault();
+    if (DOM.viewPreview && DOM.viewPreview.classList.contains('active') && String(state.currentPreviewId) === String(item.id)) {
+      await openPreviewModal(item.id, {
+        skipHistoryPush: true,
+        preserveScroll: true,
+        restorePreviewHistory: state.previewHistory
+      });
+    }
+    if (DOM.viewItemEdit && DOM.viewItemEdit.classList.contains('active') && DOM.itemId && String(DOM.itemId.value) === String(item.id)) {
+      await setEditorLockedMode(!!item.locked, { persist: false });
+    }
+    showToast(item.locked ? `Locked "${item.title}" (read-only)` : `Unlocked "${item.title}"`, item.locked ? 'info' : 'success');
+    await saveVaultToGitHub();
+  }
+
   function syncRenamedItemMentions(oldTitle, newTitle) {
     const oldClean = (oldTitle || '').trim();
     const newClean = (newTitle || '').trim();
@@ -2440,6 +2681,20 @@
     const hasCardData = !!(item.cardholder || item.cardnumber || item.exp || item.cvv);
     const hasBankData = !!(item.bankname || item.accountno || item.ifsc || item.pin);
 
+    if (!isShared && item.locked) {
+      rowsHtml += `
+        <div class="preview-locked-notice">
+          <div class="preview-locked-notice-left">
+            <i class="fa-solid fa-lock"></i>
+            <span>Page locked against accidental edits · 1-click Copy &amp; 2FA remain active.</span>
+          </div>
+          <button type="button" id="btn-preview-banner-unlock" class="editor-locked-unlock-btn" data-item-id="${escapeHtml(item.id)}">
+            <i class="fa-solid fa-lock-open"></i> Unlock
+          </button>
+        </div>
+      `;
+    }
+
     if (item.username) rowsHtml += createDetailRow('Username', item.username);
     if (item.email) rowsHtml += createDetailRow('Email', item.email);
     if (item.mobile) rowsHtml += createDetailRow('Mobile Number', item.mobile);
@@ -2571,7 +2826,7 @@
           const isChecked = !!b.checked;
           return `
             <div class="notion-prev-checklist ${isChecked ? 'is-checked' : ''}" data-preview-check-row="${escapeHtml(b.id || '')}">
-              <button type="button" class="notion-prev-check-toggle ${isChecked ? 'checked' : ''}" ${isShared ? 'disabled' : ''} data-item-id="${escapeHtml(item.id)}" data-block-id="${escapeHtml(b.id || '')}" aria-label="Toggle checklist item">
+              <button type="button" class="notion-prev-check-toggle ${isChecked ? 'checked' : ''}" ${(isShared || item.locked) ? 'disabled' : ''} data-item-id="${escapeHtml(item.id)}" data-block-id="${escapeHtml(b.id || '')}" aria-label="Toggle checklist item">
                 ${isChecked ? '<i class="fa-solid fa-check"></i>' : ''}
               </button>
               <span class="notion-prev-checklist-label">${formatRichTextWithMentions(b.content || '', isShared)}</span>
@@ -2778,21 +3033,24 @@
             .map(lid => state.vaultItems.find(v => String(v.id) === String(lid) && !v.deleted && v.id !== item.id))
             .filter(Boolean)
         : [];
+      const explicitSet = new Set(explicitLinked.map(v => String(v.id)));
+      const inlineMentions = getItemOutgoingMentions(item).filter(m => !explicitSet.has(String(m.id)));
+      const combinedOutgoing = [...explicitLinked, ...inlineMentions];
       const backlinks = getItemBacklinks(item);
 
-      if (explicitLinked.length > 0 || backlinks.length > 0) {
+      if (combinedOutgoing.length > 0 || backlinks.length > 0) {
         rowsHtml += `<div class="preview-relations-block">`;
 
-        if (explicitLinked.length > 0) {
+        if (combinedOutgoing.length > 0) {
           rowsHtml += `
             <div>
               <div class="backlinks-header">
                 <i class="fa-solid fa-link" style="color:var(--accent-purple);"></i>
-                <span>Linked Items</span>
-                <span class="backlinks-count-pill">${explicitLinked.length}</span>
+                <span>Linked &amp; Mentioned</span>
+                <span class="backlinks-count-pill">${combinedOutgoing.length}</span>
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
-                ${explicitLinked.map(li => `
+                ${combinedOutgoing.map(li => `
                   <button type="button" class="mention-pill" data-mention-id="${escapeHtml(li.id)}" title="Open ${escapeHtml(li.title)}">
                     ${getIconHtml(li)}
                     <span>${escapeHtml(li.title)}</span>
@@ -2811,21 +3069,7 @@
                 <span>Linked in (Backlinks)</span>
                 <span class="backlinks-count-pill">${backlinks.length}</span>
               </div>
-              <div class="backlinks-grid">
-                ${backlinks.map(bk => {
-                  const sub = bk.username || bk.email || getItemCategoryDisplayName(bk.type);
-                  return `
-                    <button type="button" class="backlink-card" data-mention-id="${escapeHtml(bk.id)}" title="Jump to ${escapeHtml(bk.title)}">
-                      <div class="backlink-icon">${getIconHtml(bk)}</div>
-                      <div class="backlink-info">
-                        <span class="backlink-title">${escapeHtml(bk.title)}</span>
-                        <span class="backlink-sub">${escapeHtml(getItemCategoryDisplayName(bk.type))}${sub && sub !== getItemCategoryDisplayName(bk.type) ? ' · ' + escapeHtml(sub) : ''}</span>
-                      </div>
-                      <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--text-dim); flex-shrink:0;"></i>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
+              ${renderBacklinksGridHtml(backlinks, item)}
             </div>
           `;
         }
@@ -2963,7 +3207,17 @@
     if (btnPreviewLabel) {
       btnPreviewLabel.addEventListener('click', (e) => {
         e.stopPropagation();
+        const item = state.vaultItems.find(i => String(i.id) === String(btnPreviewLabel.dataset.itemId));
+        if (!guardItemUnlocked(item, 'edit labels')) return;
         openQuickLabelPopover(btnPreviewLabel.dataset.itemId, btnPreviewLabel);
+      });
+    }
+
+    const btnBannerUnlock = contentEl.querySelector('#btn-preview-banner-unlock');
+    if (btnBannerUnlock) {
+      btnBannerUnlock.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (btnBannerUnlock.dataset.itemId) togglePageLock(btnBannerUnlock.dataset.itemId);
       });
     }
 
@@ -2974,6 +3228,7 @@
         const blockId = btn.dataset.blockId;
         const item = state.vaultItems.find(i => String(i.id) === String(itemId));
         if (!item || !Array.isArray(item.blocks)) return;
+        if (!guardItemUnlocked(item, 'toggle checklist items')) return;
         const blk = item.blocks.find(b => b && String(b.id) === String(blockId));
         if (!blk) return;
 
@@ -3012,6 +3267,8 @@
     if (btnAddSubpage) {
       btnAddSubpage.addEventListener('click', (e) => {
         e.stopPropagation();
+        const pItem = state.vaultItems.find(i => String(i.id) === String(btnAddSubpage.dataset.parentId));
+        if (!guardItemUnlocked(pItem, 'add sub-pages')) return;
         openAddModal({
           parentId: btnAddSubpage.dataset.parentId || null,
           defaultType: btnAddSubpage.dataset.parentType || 'login'
@@ -3256,13 +3513,26 @@
 
     if (titleEl) titleEl.textContent = item.title;
     if (catBadge) catBadge.textContent = getItemCategoryDisplayName(item.type).toUpperCase();
+    const lockBadge = document.getElementById('preview-locked-badge');
+    if (lockBadge) lockBadge.classList.toggle('hidden', !item.locked);
 
     if (contentEl) {
       contentEl.innerHTML = await generateItemPreviewHtml(item);
       bindPreviewActionListeners(contentEl);
     }
 
+    const lockBtn = document.getElementById('btn-preview-lock');
+    if (lockBtn) {
+      lockBtn.classList.toggle('hidden', !!item.deleted);
+      lockBtn.classList.toggle('is-locked', !!item.locked);
+      lockBtn.setAttribute('aria-pressed', item.locked ? 'true' : 'false');
+      lockBtn.title = item.locked ? 'Unlock Page (Allow editing)' : 'Lock Page (Read-only protection)';
+      lockBtn.innerHTML = `<i class="fa-solid fa-${item.locked ? 'lock' : 'lock-open'}"></i>`;
+      lockBtn.onclick = () => togglePageLock(item.id);
+    }
+
     if (editBtn) {
+      editBtn.title = item.locked ? 'View Read-Only (Locked)' : 'Edit';
       editBtn.onclick = () => {
         openEditModal(item.id);
       };
@@ -3290,7 +3560,12 @@
     }
 
     switchView(DOM.viewPreview, { preserveScroll: !!opts.preserveScroll });
-    if (!opts.preserveScroll) {
+    if (opts.scrollToRelations && contentEl) {
+      const relBlock = contentEl.querySelector('.preview-relations-block');
+      if (relBlock) {
+        requestAnimationFrame(() => relBlock.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      }
+    } else if (!opts.preserveScroll) {
       const scroller = document.querySelector('.content-scroll');
       if (scroller) scroller.scrollTop = 0;
     }
@@ -3583,13 +3858,20 @@
       btnArchive.addEventListener('click', async () => {
         if (!state.selectedItemIds || state.selectedItemIds.size === 0) return;
         const selectedItems = state.vaultItems.filter(i => state.selectedItemIds.has(i.id));
-        const allArchived = selectedItems.every(i => i.archived);
+        const unlockedItems = selectedItems.filter(i => !i.locked);
+        const lockedCount = selectedItems.length - unlockedItems.length;
+        if (unlockedItems.length === 0) {
+          showToast('Selected page(s) are locked — unlock first to archive', 'warning');
+          return;
+        }
+        const allArchived = unlockedItems.every(i => i.archived);
         const targetArchiveState = !allArchived;
-        selectedItems.forEach(i => {
+        unlockedItems.forEach(i => {
           i.archived = targetArchiveState;
           i.updatedAt = Date.now();
         });
-        showToast(targetArchiveState ? `Archived ${selectedItems.length} item(s)` : `Unarchived ${selectedItems.length} item(s)`, 'success');
+        const skipMsg = lockedCount > 0 ? ` (${lockedCount} locked skipped)` : '';
+        showToast((targetArchiveState ? `Archived ${unlockedItems.length} item(s)` : `Unarchived ${unlockedItems.length} item(s)`) + skipMsg, 'success');
         state.selectedItemIds.clear();
         renderVault();
         await saveVaultToGitHub();
@@ -3599,20 +3881,27 @@
     if (btnTrash) {
       btnTrash.addEventListener('click', async () => {
         if (!state.selectedItemIds || state.selectedItemIds.size === 0) return;
+        const selectedItems = state.vaultItems.filter(i => state.selectedItemIds.has(i.id));
+        const unlockedSet = new Set(selectedItems.filter(i => !i.locked).map(i => String(i.id)));
+        const lockedCount = selectedItems.length - unlockedSet.size;
+        if (unlockedSet.size === 0) {
+          showToast('Selected page(s) are locked — unlock first to delete/trash', 'warning');
+          return;
+        }
         const isTrashView = state.currentCategory === 'trash';
         if (isTrashView) {
-          if (!confirm(`Permanently delete ${state.selectedItemIds.size} item(s)? This cannot be undone.`)) return;
-          state.vaultItems = state.vaultItems.filter(i => !state.selectedItemIds.has(i.id));
-          showToast('Items permanently deleted', 'info');
+          if (!confirm(`Permanently delete ${unlockedSet.size} unlocked item(s)? This cannot be undone.`)) return;
+          state.vaultItems = state.vaultItems.filter(i => !unlockedSet.has(String(i.id)));
+          showToast(`Deleted ${unlockedSet.size} item(s)${lockedCount > 0 ? ` (${lockedCount} locked skipped)` : ''}`, 'info');
         } else {
           state.vaultItems.forEach(i => {
-            if (state.selectedItemIds.has(i.id)) {
+            if (unlockedSet.has(String(i.id))) {
               i.deleted = true;
               i.deletedAt = Date.now();
               i.updatedAt = Date.now();
             }
           });
-          showToast('Items moved to Trash', 'success');
+          showToast(`Moved ${unlockedSet.size} item(s) to Trash${lockedCount > 0 ? ` (${lockedCount} locked skipped)` : ''}`, lockedCount > 0 ? 'warning' : 'success');
         }
         state.selectedItemIds.clear();
         renderVault();
@@ -3649,14 +3938,25 @@
           b.addEventListener('click', async (evt) => {
             evt.stopPropagation();
             const targetCat = b.dataset.cat;
+            let movedCount = 0;
+            let lockedSkipCount = 0;
             state.vaultItems.forEach(i => {
               if (state.selectedItemIds.has(i.id)) {
-                i.type = targetCat;
-                i.updatedAt = Date.now();
+                if (i.locked) {
+                  lockedSkipCount++;
+                } else {
+                  i.type = targetCat;
+                  i.updatedAt = Date.now();
+                  movedCount++;
+                }
               }
             });
             moveFlyout.classList.add('hidden');
-            showToast(`Moved ${state.selectedItemIds.size} item(s)`, 'success');
+            if (movedCount === 0) {
+              showToast('Selected page(s) are locked — unlock first to move', 'warning');
+              return;
+            }
+            showToast(`Moved ${movedCount} item(s)${lockedSkipCount > 0 ? ` (${lockedSkipCount} locked skipped)` : ''}`, lockedSkipCount > 0 ? 'warning' : 'success');
             state.selectedItemIds.clear();
             renderVault();
             await saveVaultToGitHub();
@@ -3823,9 +4123,11 @@
 
       const parentItem = item.parentId ? itemById.get(String(item.parentId)) : null;
       const childCount = childCountMap[String(item.id)] || 0;
+      const linkCount = getItemTotalLinksCount(item);
       const subParts = [];
       if (parentItem && !parentItem.deleted) subParts.push(`↳ in ${parentItem.title}`);
       if (childCount > 0) subParts.push(`${childCount} sub-page${childCount > 1 ? 's' : ''}`);
+      if (linkCount > 0) subParts.push(`${linkCount} link${linkCount > 1 ? 's' : ''}`);
       const subText = subParts.length > 0 ? subParts.join(' · ') : getItemCategoryDisplayName(item.type);
 
       return `
@@ -3837,7 +4139,7 @@
             <button type="button" class="vault-table-title-btn btn-table-preview" data-item-id="${escapeHtml(item.id)}">
               <span class="vault-table-icon">${getIconHtml(item)}</span>
               <span class="vault-table-title-meta">
-                <span class="vault-table-title-text">${escapeHtml(item.title)}</span>
+                <span class="vault-table-title-text" style="display:inline-flex; align-items:center; gap:0.35rem;">${escapeHtml(item.title)}${item.locked ? '<i class="fa-solid fa-lock vault-table-lock-icon" title="Locked Page"></i>' : ''}</span>
                 <span class="vault-table-submeta">${escapeHtml(subText)}</span>
               </span>
             </button>
@@ -3886,7 +4188,12 @@
           <td style="white-space:nowrap; color:var(--text-dim); font-size:0.78rem;">${escapeHtml(formatDate(item.updatedAt))}</td>
           <td>
             <div class="vault-table-actions">
-              <button type="button" class="vault-table-mini-btn btn-table-edit" data-item-id="${escapeHtml(item.id)}" title="Edit Page">
+              ${!item.deleted ? `
+                <button type="button" class="vault-table-mini-btn btn-table-lock ${item.locked ? 'is-locked' : ''}" data-item-id="${escapeHtml(item.id)}" title="${item.locked ? 'Unlock Page' : 'Lock Page'}">
+                  <i class="fa-solid fa-${item.locked ? 'lock' : 'lock-open'}"></i>
+                </button>
+              ` : ''}
+              <button type="button" class="vault-table-mini-btn btn-table-edit" data-item-id="${escapeHtml(item.id)}" title="${item.locked ? 'View Read-Only (Locked)' : 'Edit Page'}">
                 <i class="fa-solid fa-pen-to-square"></i>
               </button>
               <button type="button" class="vault-table-mini-btn btn-table-duplicate" data-item-id="${escapeHtml(item.id)}" title="Duplicate Page">
@@ -3984,6 +4291,12 @@
       });
     });
 
+    wrap.querySelectorAll('.btn-table-lock').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePageLock(btn.dataset.itemId);
+      });
+    });
     wrap.querySelectorAll('.btn-table-preview').forEach(btn => {
       btn.addEventListener('click', () => openPreviewModal(btn.dataset.itemId));
     });
@@ -4231,6 +4544,7 @@
           <div class="item-title" style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
             <span>${escapeHtml(item.title)}</span>
             ${item.favorite ? '<i class="fa-solid fa-star" style="color:var(--accent-yellow); font-size:0.85rem;" title="Pinned"></i>' : ''}
+            ${item.locked ? '<i class="fa-solid fa-lock card-lock-icon" title="Page Locked (Read-Only)"></i>' : ''}
             ${parentItem ? `<span class="card-parent-pill" title="Sub-page in ${escapeHtml(parentItem.title)}">↳ ${escapeHtml(parentItem.title)}</span>` : ''}
           </div>
           <div class="item-sub">${escapeHtml(subText)}</div>
@@ -4250,13 +4564,17 @@
                   <i class="fa-${item.favorite ? 'solid' : 'regular'} fa-star"></i>
                   <span>${item.favorite ? 'Unpin from Top' : 'Pin to Top'}</span>
                 </button>
+                <button type="button" class="dropdown-item btn-lock-toggle ${item.locked ? 'active' : ''}">
+                  <i class="fa-solid fa-${item.locked ? 'lock-open' : 'lock'}"></i>
+                  <span>${item.locked ? 'Unlock Page' : 'Lock Page'}</span>
+                </button>
                 <button type="button" class="dropdown-item btn-manage-labels">
                   <i class="fa-solid fa-tags"></i>
                   <span>Manage Labels</span>
                 </button>
                 <button type="button" class="dropdown-item btn-edit">
                   <i class="fa-solid fa-pen-to-square"></i>
-                  <span>Edit Item</span>
+                  <span>${item.locked ? 'View Read-Only' : 'Edit Item'}</span>
                 </button>
                 <button type="button" class="dropdown-item btn-duplicate">
                   <i class="fa-regular fa-clone"></i>
@@ -4339,7 +4657,7 @@
       <div class="item-footer">
         <span>Updated ${formatDate(item.updatedAt)}</span>
         <div style="display:flex; align-items:center; gap:0.45rem;">
-          ${linkCount > 0 ? `<span class="card-link-count" title="${linkCount} linked item(s) / backlink(s)"><i class="fa-solid fa-link"></i> ${linkCount}</span>` : ''}
+          ${linkCount > 0 ? `<button type="button" class="card-link-count" title="View ${linkCount} linked item(s) / backlink(s)"><i class="fa-solid fa-link"></i> ${linkCount}</button>` : ''}
           ${item.password ? `<span class="strength-text">${Generator.calculateStrength(item.password).text}</span>` : ''}
         </div>
       </div>
@@ -4402,6 +4720,14 @@
       btnCardAddLabel.addEventListener('click', (e) => {
         e.stopPropagation();
         openQuickLabelPopover(item.id, btnCardAddLabel);
+      });
+    }
+
+    const btnCardLinkCount = card.querySelector('.card-link-count');
+    if (btnCardLinkCount) {
+      btnCardLinkCount.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPreviewModal(item.id, { scrollToRelations: true });
       });
     }
 
@@ -4500,6 +4826,16 @@
         e.stopPropagation();
         if (menuDropdown) menuDropdown.classList.add('hidden');
         toggleFavorite(item.id);
+      });
+    }
+
+    const btnLockToggle = card.querySelector('.btn-lock-toggle');
+    if (btnLockToggle) {
+      btnLockToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuDropdown) menuDropdown.classList.add('hidden');
+        card.classList.remove('dropdown-open');
+        togglePageLock(item.id);
       });
     }
 
@@ -5497,6 +5833,12 @@
         const targetCatId = btn.dataset.catId;
         const menuDropdown = movePanel.closest('.card-dropdown-menu');
         const parentCard = movePanel.closest('.item-card');
+
+        if (!guardItemUnlocked(item, 'move to another category')) {
+          if (menuDropdown) menuDropdown.classList.add('hidden');
+          if (parentCard) parentCard.classList.remove('dropdown-open');
+          return;
+        }
 
         if (targetCatId === item.type) {
           if (menuDropdown) menuDropdown.classList.add('hidden');
@@ -6535,6 +6877,7 @@
   }
 
   function applyNotionTemplate(templateId, opts = {}) {
+    if (state.editingLocked) return;
     const tpl = NOTION_PAGE_TEMPLATES.find(t => t.id === templateId);
     if (!tpl) return;
     if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
@@ -6619,6 +6962,7 @@
   }
 
   function addModularField(key, options = {}) {
+    if (state.editingLocked) return;
     const { focus = true, openPicker = true, skipUndo = false } = options;
     if (!skipUndo) pushEditorUndoSnapshot();
     state.activeFieldKeys.add(key);
@@ -6654,6 +6998,7 @@
   }
 
   function removeModularField(key) {
+    if (state.editingLocked) return;
     pushEditorUndoSnapshot();
     clearModularFieldValue(key);
     state.activeFieldKeys.delete(key);
@@ -6859,6 +7204,7 @@
   }
 
   function openNotionBlockMenu(opts = {}) {
+    if (state.editingLocked) return;
     const pop = document.getElementById('notion-block-menu');
     const searchEl = document.getElementById('notion-menu-search');
     if (!pop) return;
@@ -6991,6 +7337,7 @@
   }
 
   function openNotionBlockContextMenu(blockIndex, anchorEl) {
+    if (state.editingLocked) return;
     const pop = document.getElementById('notion-block-context-menu');
     const contentEl = document.getElementById('notion-block-context-content');
     const block = state.editingBlocks[blockIndex];
@@ -7403,6 +7750,10 @@
       };
       if (dragBtn) {
         dragBtn.addEventListener('dragstart', (e) => {
+          if (state.editingLocked) {
+            e.preventDefault();
+            return;
+          }
           didDrag = true;
           draggedNotionBlockIdx = idx;
           row.classList.add('is-dragging');
@@ -7444,7 +7795,7 @@
         }
       });
       row.addEventListener('drop', (e) => {
-        if (draggedNotionBlockIdx === -1 || draggedNotionBlockIdx === idx) return;
+        if (state.editingLocked || draggedNotionBlockIdx === -1 || draggedNotionBlockIdx === idx) return;
         e.preventDefault();
         const rect = row.getBoundingClientRect();
         const dropPos = row.dataset.dropPos || (e.clientY < (rect.top + rect.height / 2) ? 'before' : 'after');
@@ -7473,6 +7824,7 @@
       });
 
       row.querySelector('[data-action="toggle-check"]')?.addEventListener('click', () => {
+        if (state.editingLocked) return;
         pushEditorUndoSnapshot();
         b.checked = !b.checked;
         renderNotionBlocksEditor();
@@ -7480,6 +7832,11 @@
       });
 
       row.querySelector('[data-action="toggle-collapse"]')?.addEventListener('click', () => {
+        if (state.editingLocked) {
+          b.open = !b.open;
+          renderNotionBlocksEditor();
+          return;
+        }
         pushEditorUndoSnapshot();
         b.open = !b.open;
         renderNotionBlocksEditor();
@@ -7487,6 +7844,7 @@
       });
 
       row.querySelector('[data-action="cycle-callout-icon"]')?.addEventListener('click', () => {
+        if (state.editingLocked) return;
         pushEditorUndoSnapshot();
         const curPos = CALLOUT_PRESETS.findIndex(p => p.icon === b.icon);
         const nextPreset = CALLOUT_PRESETS[(curPos + 1) % CALLOUT_PRESETS.length];
@@ -7513,6 +7871,7 @@
         }
 
         fieldEl.addEventListener('input', () => {
+          if (state.editingLocked) return;
           b[fieldName] = fieldEl.value;
           if (fieldEl.tagName === 'TEXTAREA') {
             autoResizeNotionTextarea(fieldEl);
@@ -7529,6 +7888,7 @@
         });
 
         fieldEl.addEventListener('click', () => {
+          if (state.editingLocked) return;
           if (fieldEl.classList.contains('notion-mention-input')) {
             checkSlashTriggerOnBlock(fieldEl, idx) || handleMentionInputCheck(fieldEl);
             checkSelectionFormatToolbar(fieldEl);
@@ -7536,18 +7896,21 @@
         });
 
         fieldEl.addEventListener('keyup', (e) => {
+          if (state.editingLocked) return;
           if (fieldEl.classList.contains('notion-mention-input')) {
             checkSelectionFormatToolbar(fieldEl);
           }
         });
 
         fieldEl.addEventListener('select', () => {
+          if (state.editingLocked) return;
           if (fieldEl.classList.contains('notion-mention-input')) {
             checkSelectionFormatToolbar(fieldEl);
           }
         });
 
         fieldEl.addEventListener('touchend', () => {
+          if (state.editingLocked) return;
           if (fieldEl.classList.contains('notion-mention-input')) {
             setTimeout(() => checkSelectionFormatToolbar(fieldEl), 60);
           }
@@ -7560,6 +7923,7 @@
         });
 
         fieldEl.addEventListener('keydown', (e) => {
+          if (state.editingLocked) return;
           if ((e.ctrlKey || e.metaKey) && fieldEl.classList.contains('notion-mention-input')) {
             const lk = e.key.toLowerCase();
             if (lk === 'b' || lk === 'i' || lk === 'e') {
@@ -7659,6 +8023,7 @@
     });
 
     updateBlankCanvasHint();
+    syncEditorLockedInputs();
   }
 
   // --- EDITOR UNDO/REDO & SAFE LOCAL DRAFT ENGINE ---
@@ -7690,6 +8055,7 @@
       title: DOM.itemTitleInput ? DOM.itemTitleInput.value : '',
       type: DOM.itemType ? DOM.itemType.value : 'login',
       parentId: state.editingParentId || null,
+      locked: !!state.editingLocked,
       tags: DOM.itemTags ? DOM.itemTags.value : '',
       icon: DOM.itemIcon ? DOM.itemIcon.value : '',
       activeFieldKeys: Array.from(state.activeFieldKeys || []),
@@ -7767,6 +8133,8 @@
       applyModularFieldVisibility();
       renderNotionBlocksEditor();
       renderEditorBreadcrumbs();
+      renderEditorBacklinksSection();
+      setEditorLockedMode(!!snap.locked, { persist: false });
       editorHistoryState.lastCommittedStr = JSON.stringify(captureEditorSnapshot());
     } finally {
       editorHistoryState.isApplying = false;
@@ -7776,8 +8144,9 @@
   function updateEditorUndoButtons() {
     const undoBtn = document.getElementById('btn-editor-undo');
     const redoBtn = document.getElementById('btn-editor-redo');
-    if (undoBtn) undoBtn.disabled = editorHistoryState.undo.length === 0;
-    if (redoBtn) redoBtn.disabled = editorHistoryState.redo.length === 0;
+    const locked = !!state.editingLocked;
+    if (undoBtn) undoBtn.disabled = locked || editorHistoryState.undo.length === 0;
+    if (redoBtn) redoBtn.disabled = locked || editorHistoryState.redo.length === 0;
   }
 
   function updateEditorDraftStatusUI(mode) {
@@ -7904,7 +8273,7 @@
   window.pushEditorUndoSnapshot = pushEditorUndoSnapshot;
 
   function scheduleEditorTypingSnapshot() {
-    if (editorHistoryState.isApplying) return;
+    if (editorHistoryState.isApplying || state.editingLocked) return;
     if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
     editorHistoryState.typingTimer = setTimeout(() => {
       editorHistoryState.typingTimer = null;
@@ -7925,6 +8294,7 @@
   }
 
   function undoEditorChange() {
+    if (state.editingLocked) return false;
     if (editorHistoryState.typingTimer) {
       clearTimeout(editorHistoryState.typingTimer);
       editorHistoryState.typingTimer = null;
@@ -7944,6 +8314,7 @@
   }
 
   function redoEditorChange() {
+    if (state.editingLocked) return false;
     if (editorHistoryState.redo.length === 0) return false;
     const currentStr = JSON.stringify(captureEditorSnapshot());
     const nextStr = editorHistoryState.redo.pop();
@@ -8035,6 +8406,8 @@
     applyModularFieldVisibility();
     renderNotionBlocksEditor();
     renderEditorBreadcrumbs();
+    renderEditorBacklinksSection(null);
+    setEditorLockedMode(false, { persist: false });
     resetEditorHistory(opts.parentId ? ('new:' + opts.parentId) : 'new', 0);
 
     switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
@@ -8051,7 +8424,7 @@
     }
     populateItemTypeDropdown();
     state.editingParentId = item.parentId || null;
-    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Edit Page';
+    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = item.locked ? 'Locked Page' : 'Edit Page';
     if (DOM.itemId) DOM.itemId.value = item.id;
     if (DOM.itemType) DOM.itemType.value = item.type || 'login';
     if (DOM.itemTitleInput) DOM.itemTitleInput.value = item.title || '';
@@ -8124,6 +8497,8 @@
     applyModularFieldVisibility();
     renderNotionBlocksEditor();
     renderEditorBreadcrumbs();
+    renderEditorBacklinksSection(item);
+    setEditorLockedMode(!!item.locked, { persist: false });
     resetEditorHistory(String(item.id), getTimeVal(item.updatedAt || item.createdAt));
 
     switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
@@ -8145,6 +8520,10 @@
   async function handleSaveItem(e) {
     if (e) e.preventDefault();
     if (Date.now() - lastMentionEnterAt < 300) return;
+    if (state.editingLocked) {
+      showToast('Page is locked — unlock first to save edits.', 'warning');
+      return;
+    }
     const id = DOM.itemId ? DOM.itemId.value : '';
     const type = DOM.itemType ? DOM.itemType.value : 'login';
     const title = DOM.itemTitleInput ? DOM.itemTitleInput.value.trim() : '';
@@ -8207,6 +8586,7 @@
       customFields: customFields,
       blocks: normalizeBlocksForSave(state.editingBlocks),
       linkedIds: Array.isArray(state.editingLinkedIds) ? Array.from(new Set(state.editingLinkedIds)) : [],
+      locked: !!state.editingLocked,
       favorite: existingEditItem?.favorite || false,
       archived: existingEditItem?.archived || false,
       deleted: existingEditItem?.deleted || false,
@@ -8371,6 +8751,7 @@
           })
         : [],
       linkedIds: Array.isArray(orig.linkedIds) ? [...orig.linkedIds] : [],
+      locked: false,
       favorite: false,
       archived: false,
       deleted: false,
@@ -8430,6 +8811,7 @@
   async function moveToTrash(id) {
     const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
     if (idx === -1) return;
+    if (!guardItemUnlocked(state.vaultItems[idx], 'move to Trash')) return;
     state.vaultItems[idx].deleted = true;
     state.vaultItems[idx].deletedAt = Date.now(); // timestamp for 30-day auto-delete
     state.vaultItems[idx].updatedAt = Date.now();
@@ -8483,6 +8865,7 @@
   async function toggleArchive(id) {
     const idx = state.vaultItems.findIndex(i => String(i.id) === String(id));
     if (idx === -1) return;
+    if (!guardItemUnlocked(state.vaultItems[idx], 'archive or unarchive')) return;
     state.vaultItems[idx].archived = !state.vaultItems[idx].archived;
     state.vaultItems[idx].updatedAt = Date.now();
     await saveVaultToGitHub();
@@ -8491,6 +8874,8 @@
   }
 
   async function deleteItem(id) {
+    const targetItem = state.vaultItems.find(i => String(i.id) === String(id));
+    if (!guardItemUnlocked(targetItem, 'delete permanently')) return;
     if (confirm('Are you sure you want to delete this vault item?')) {
       state.vaultItems.forEach(i => {
         if (i.parentId && String(i.parentId) === String(id)) {
@@ -8526,6 +8911,7 @@
     if (JSON.stringify(oldItem.customFields || []) !== JSON.stringify(newItem.customFields || [])) changed.push('Custom Fields');
     if (JSON.stringify(oldItem.blocks || []) !== JSON.stringify(newItem.blocks || [])) changed.push('Blocks');
     if (JSON.stringify(oldItem.linkedIds || []) !== JSON.stringify(newItem.linkedIds || [])) changed.push('Linked Items');
+    if (!!oldItem.locked !== !!newItem.locked) changed.push('Page Lock');
     if ((oldItem.cardnumber || '') !== (newItem.cardnumber || '') || (oldItem.accountno || '') !== (newItem.accountno || '') || (oldItem.pin || '') !== (newItem.pin || '')) {
       changed.push('Card / Bank');
     }
@@ -8536,6 +8922,7 @@
     const idx = state.vaultItems.findIndex(i => String(i.id) === String(itemId));
     if (idx === -1) return;
     const item = state.vaultItems[idx];
+    if (!guardItemUnlocked(item, 'restore password history')) return;
     if (!Array.isArray(item.passwordHistory) || !item.passwordHistory[histIndex]) return;
     const histEntry = item.passwordHistory[histIndex];
     const targetPass = histEntry.password || '';
@@ -8725,7 +9112,7 @@
     const cleanTag = String(rawTag || '').replace(/^#/, '').trim().toLowerCase();
     if (!cleanTag || !quickLabelState.itemId) return;
     const item = state.vaultItems.find(i => String(i.id) === String(quickLabelState.itemId));
-    if (!item) return;
+    if (!item || !guardItemUnlocked(item, 'edit labels')) return;
 
     const current = Array.isArray(item.tags) ? item.tags.map(t => String(t).replace(/^#/, '').trim().toLowerCase()).filter(Boolean) : [];
     const exists = current.includes(cleanTag);
@@ -8757,7 +9144,7 @@
     const pop = document.getElementById('quick-label-popover');
     if (!pop) return openManageLabelsModal(itemId);
     const item = state.vaultItems.find(i => String(i.id) === String(itemId));
-    if (!item) return;
+    if (!item || !guardItemUnlocked(item, 'edit labels')) return;
 
     quickLabelState.itemId = item.id;
     quickLabelState.openColorTag = null;
@@ -9030,7 +9417,7 @@
       const val = item[key];
       if (val !== '' && val !== null && val !== undefined &&
           key !== 'id' && key !== 'passwordHistory' && key !== 'editHistory' &&
-          key !== 'parentId' && key !== 'linkedIds' &&
+          key !== 'parentId' && key !== 'linkedIds' && key !== 'locked' &&
           key !== 'favorite' && key !== 'deleted' && key !== 'archived' && 
           key !== 'orderIndex' && key !== 'createdAt' && key !== 'passwordUpdatedAt') {
         if (Array.isArray(val) && val.length === 0) continue;
@@ -10178,6 +10565,21 @@
       });
     });
 
+    document.getElementById('btn-editor-lock')?.addEventListener('click', () => {
+      const next = !state.editingLocked;
+      setEditorLockedMode(next, { persist: true });
+      if (DOM.modalItemTitle && DOM.itemId && DOM.itemId.value) {
+        DOM.modalItemTitle.textContent = next ? 'Locked Page' : 'Edit Page';
+      }
+      showToast(next ? 'Page locked against accidental edits' : 'Page unlocked — you can edit now', next ? 'info' : 'success');
+    });
+    document.getElementById('btn-editor-unlock-banner')?.addEventListener('click', () => {
+      setEditorLockedMode(false, { persist: true });
+      if (DOM.modalItemTitle && DOM.itemId && DOM.itemId.value) {
+        DOM.modalItemTitle.textContent = 'Edit Page';
+      }
+      showToast('Page unlocked — you can edit now', 'success');
+    });
     document.getElementById('btn-editor-undo')?.addEventListener('click', () => undoEditorChange());
     document.getElementById('btn-editor-redo')?.addEventListener('click', () => redoEditorChange());
     document.getElementById('btn-restore-editor-draft')?.addEventListener('click', () => {
@@ -10749,6 +11151,7 @@
 
     if (DOM.btnModalGen) {
       DOM.btnModalGen.addEventListener('click', () => {
+        if (state.editingLocked) return;
         pushEditorUndoSnapshot();
         const pass = Generator.generate({
           length: 20, uppercase: true, lowercase: true, numbers: true, symbols: true
@@ -11670,6 +12073,7 @@
       
       trigger.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (select.disabled) return;
         const isOpen = wrapper.classList.contains('open');
         document.querySelectorAll('.custom-select-wrapper').forEach(w => {
           w.classList.remove('open');

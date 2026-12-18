@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612181415">
+  <link rel="stylesheet" href="styles.css?v=202612182135">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -540,11 +540,17 @@
                 <div id="preview-icon" class="item-favicon preview-icon-box"></div>
                 <div class="preview-title-group">
                   <h3 id="preview-title" class="preview-title">Title</h3>
-                  <span id="preview-cat-badge" class="preview-cat-badge">Login</span>
+                  <div class="preview-badge-row">
+                    <span id="preview-cat-badge" class="preview-cat-badge">Login</span>
+                    <span id="preview-locked-badge" class="page-locked-badge hidden"><i class="fa-solid fa-lock"></i> Locked</span>
+                  </div>
                 </div>
               </div>
               <div class="preview-header-actions">
-                <button id="btn-preview-duplicate" class="btn-icon preview-action-btn" title="Duplicate Item">
+                <button type="button" id="btn-preview-lock" class="btn-icon preview-action-btn" title="Lock Page (Read-only protection)" aria-pressed="false">
+                  <i class="fa-solid fa-lock-open"></i>
+                </button>
+                <button type="button" id="btn-preview-duplicate" class="btn-icon preview-action-btn" title="Duplicate Item">
                   <i class="fa-regular fa-clone"></i>
                 </button>
                 <button id="btn-preview-share" class="btn-icon preview-action-btn" title="Share">
@@ -575,6 +581,9 @@
               </div>
               <div class="preview-header-actions editor-header-actions">
                 <span id="editor-draft-status" class="editor-draft-status hidden"></span>
+                <button type="button" id="btn-editor-lock" class="btn-icon preview-action-btn" title="Lock Page (Prevent accidental edits)" aria-pressed="false">
+                  <i class="fa-solid fa-lock-open"></i>
+                </button>
                 <button type="button" id="btn-editor-undo" class="btn-icon preview-action-btn" title="Undo (Ctrl+Z)" disabled>
                   <i class="fa-solid fa-rotate-left"></i>
                 </button>
@@ -598,6 +607,15 @@
                       <button type="button" id="btn-restore-editor-draft" class="editor-draft-btn is-primary">Restore Draft</button>
                       <button type="button" id="btn-discard-editor-draft" class="editor-draft-btn">Discard</button>
                     </div>
+                  </div>
+                  <div id="editor-locked-banner" class="editor-locked-banner notion-canvas-content hidden">
+                    <div class="editor-locked-banner-text">
+                      <i class="fa-solid fa-lock"></i>
+                      <span><strong>Page Locked</strong> — Read-only mode protects secrets &amp; blocks from accidental edits.</span>
+                    </div>
+                    <button type="button" id="btn-editor-unlock-banner" class="editor-locked-unlock-btn">
+                      <i class="fa-solid fa-lock-open"></i> Unlock Page
+                    </button>
                   </div>
                   <!-- Top Slim Notion Property Bar (Aligned to exact content baseline) -->
                   <div class="notion-page-props-bar notion-canvas-content">
@@ -985,12 +1003,13 @@
                       <button type="button" class="notion-template-chip" data-template-id="tpl_recovery_note"><i class="fa-solid fa-list-check"></i> Checklist Note</button>
                     </div>
                   </div>
+                  <div id="editor-backlinks-section" class="editor-backlinks-section notion-canvas-content hidden"></div>
                 </div>
               </div>
 
               <div class="modal-footer notion-edit-footer">
                 <button type="button" id="btn-item-edit-cancel" style="background:transparent; border:1px solid var(--border-color); color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:500; padding:0.45rem 0.95rem; border-radius:var(--radius-md); transition: all 0.2s;">Cancel</button>
-                <button type="submit" style="background:var(--accent-purple); border:none; color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:0.4rem; padding: 0.45rem 1rem; border-radius:var(--radius-md); transition: all 0.2s;">
+                <button type="submit" id="btn-item-edit-save" style="background:var(--accent-purple); border:none; color:#ffffff; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:0.4rem; padding: 0.45rem 1rem; border-radius:var(--radius-md); transition: all 0.2s;">
                   <i class="fa-solid fa-floppy-disk"></i> Save Item
                 </button>
               </div>
@@ -1629,7 +1648,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612181415"></script>
+  <script src="app.js?v=202612182135"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(12, 12, 12, 0.74); backdrop-filter: none;">

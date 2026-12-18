@@ -5822,10 +5822,17 @@ html, body {
 
 @media (max-width: 600px) {
   .preview-header {
-    gap: 0.5rem;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
   }
   .preview-header-main {
     gap: 0.55rem;
+    flex: 1 1 190px;
+  }
+  .preview-title {
+    overflow-wrap: break-word;
+    word-break: normal;
   }
   .preview-icon-box {
     width: 34px;
@@ -5835,6 +5842,7 @@ html, body {
   }
   .preview-header-actions {
     gap: 0.4rem;
+    margin-left: auto;
   }
   .preview-action-btn {
     width: 32px;
@@ -6389,6 +6397,22 @@ html, body {
   text-overflow: ellipsis;
 }
 
+.backlink-context {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.18rem;
+  font-size: 0.71rem;
+  color: #a5b4fc;
+  min-width: 0;
+}
+
+.backlink-context span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .card-mention-inline {
   color: #c4b5fd;
   background: rgba(139, 92, 246, 0.15);
@@ -6407,6 +6431,14 @@ html, body {
   border: 1px solid rgba(6, 182, 212, 0.22);
   padding: 0.1rem 0.45rem;
   border-radius: 99px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.card-link-count:hover {
+  background: rgba(6, 182, 212, 0.2);
+  border-color: rgba(6, 182, 212, 0.45);
 }
 
 @media (max-width: 768px) {
@@ -8164,4 +8196,163 @@ html, body {
   .editor-draft-status {
     display: none;
   }
+}
+
+/* --- #7 PAGE LOCK (READ-ONLY PROTECTION) & #8 EDITOR BACKLINKS --- */
+.preview-badge-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.page-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.5rem;
+  border-radius: 4px;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+}
+
+.preview-action-btn.is-locked {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.preview-action-btn.is-locked:hover {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.preview-locked-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 1rem;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #fcd34d;
+  font-size: 0.8rem;
+}
+
+.preview-locked-notice-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.editor-locked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  padding-right: 0.75rem;
+  margin-bottom: 0.85rem;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+}
+
+.editor-locked-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: #fde68a;
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-locked-unlock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.editor-locked-unlock-btn:hover {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(245, 158, 11, 0.7);
+  color: #ffffff;
+}
+
+#notion-page-canvas.is-page-locked .notion-page-props-bar .custom-select-trigger,
+#notion-page-canvas.is-page-locked .notion-page-props-bar .notion-prop-pill,
+#notion-page-canvas.is-page-locked .notion-row-gutter,
+#notion-page-canvas.is-page-locked .notion-block-mobile-actions,
+#notion-page-canvas.is-page-locked .btn-remove-modular-field,
+#notion-page-canvas.is-page-locked .pn-field-remove-mobile,
+#notion-page-canvas.is-page-locked .notion-add-bar,
+#notion-page-canvas.is-page-locked #btn-modal-gen,
+#notion-page-canvas.is-page-locked #btn-add-custom-field,
+#notion-page-canvas.is-page-locked #btn-open-linked-item-picker,
+#notion-page-canvas.is-page-locked .linked-chip-remove,
+#notion-page-canvas.is-page-locked #btn-add-inline-form-tag,
+#notion-page-canvas.is-page-locked #inline-form-labels-container,
+#notion-page-canvas.is-page-locked [data-action="cycle-callout-icon"],
+#notion-page-canvas.is-page-locked [data-action="toggle-check"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+#notion-page-canvas.is-page-locked input[readonly],
+#notion-page-canvas.is-page-locked textarea[readonly] {
+  cursor: default;
+}
+
+.card-lock-icon,
+.vault-table-lock-icon {
+  color: #fbbf24;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.vault-table-mini-btn.btn-table-lock.is-locked {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+#btn-item-edit-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.editor-backlinks-section {
+  margin-top: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-right: 0.25rem;
+}
+
+.editor-backlinks-section.hidden {
+  display: none !important;
 }
