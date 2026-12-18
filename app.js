@@ -425,6 +425,7 @@
     currentPreviewId: null,
     editingLinkedIds: [],
     editingBlocks: [],
+    editingParentId: null,
     activeFieldKeys: new Set(),
     _pendingSessionRestore: null
   };
@@ -506,6 +507,7 @@
     sortSelect: document.getElementById('sort-select'),
     btnViewGrid: document.getElementById('btn-view-grid'),
     btnViewList: document.getElementById('btn-view-list'),
+    btnViewTable: document.getElementById('btn-view-table'),
     itemsContainer: document.getElementById('vault-items-container'),
     emptyState: document.getElementById('empty-state'),
     btnEmptyAdd: document.getElementById('btn-empty-add'),
@@ -1026,6 +1028,7 @@
     if (!Array.isArray(copy.blocks)) copy.blocks = [];
     if (!Array.isArray(copy.passwordHistory)) copy.passwordHistory = [];
     if (!Array.isArray(copy.editHistory)) copy.editHistory = [];
+    if (copy.parentId === undefined) copy.parentId = null;
     return copy;
   }
 
@@ -2593,6 +2596,33 @@
             </div>
           `;
         }
+        if (b.type === 'subpage') {
+          const child = b.targetId
+            ? state.vaultItems.find(v => String(v.id) === String(b.targetId) && !v.deleted)
+            : null;
+          if (!child && !(b.title || '').trim()) return '';
+          const titleTxt = child ? child.title : b.title;
+          const iconHtml = child ? getIconHtml(child) : '<i class="fa-regular fa-file-lines"></i>';
+          if (child && !isShared) {
+            return `
+              <button type="button" class="notion-prev-subpage-link" data-subpage-id="${escapeHtml(child.id)}">
+                <span class="notion-prev-subpage-left">
+                  <span class="notion-prev-subpage-icon">${iconHtml}</span>
+                  <span class="notion-prev-subpage-title">${escapeHtml(titleTxt)}</span>
+                </span>
+                <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--text-dim);"></i>
+              </button>
+            `;
+          }
+          return `
+            <div class="notion-prev-subpage-link" style="cursor:default;">
+              <span class="notion-prev-subpage-left">
+                <span class="notion-prev-subpage-icon">${iconHtml}</span>
+                <span class="notion-prev-subpage-title">${escapeHtml(titleTxt)}</span>
+              </span>
+            </div>
+          `;
+        }
         return '';
       }).filter(Boolean).join('');
 
@@ -2785,6 +2815,39 @@
       }
     }
 
+    if (!isShared) {
+      const directChildren = (state.vaultItems || []).filter(
+        v => v && !v.deleted && v.parentId && String(v.parentId) === String(item.id)
+      );
+      rowsHtml += `
+        <div class="notion-subpages-section">
+          <div class="notion-subpages-header">
+            <div class="backlinks-header" style="margin-bottom:0;">
+              <i class="fa-regular fa-folder-open" style="color:var(--accent-purple);"></i>
+              <span>Sub-pages</span>
+              <span class="backlinks-count-pill">${directChildren.length}</span>
+            </div>
+            <button type="button" id="btn-preview-add-subpage" class="btn-preview-add-subpage" data-parent-id="${escapeHtml(item.id)}" data-parent-type="${escapeHtml(item.type || 'login')}">
+              <i class="fa-solid fa-plus"></i> Add Sub-page
+            </button>
+          </div>
+          ${directChildren.length > 0 ? `
+            <div class="notion-subpages-list">
+              ${directChildren.map(ch => `
+                <button type="button" class="notion-prev-subpage-link" data-subpage-id="${escapeHtml(ch.id)}" title="Open ${escapeHtml(ch.title)}">
+                  <span class="notion-prev-subpage-left">
+                    <span class="notion-prev-subpage-icon">${getIconHtml(ch)}</span>
+                    <span class="notion-prev-subpage-title">${escapeHtml(ch.title)}</span>
+                  </span>
+                  <i class="fa-solid fa-arrow-right" style="font-size:0.75rem; color:var(--text-dim);"></i>
+                </button>
+              `).join('')}
+            </div>
+          ` : '<div style="font-size:0.76rem; color:var(--text-dim);">No nested sub-pages yet. Click "+ Add Sub-page" or use /subpage while editing.</div>'}
+        </div>
+      `;
+    }
+
     if (!isShared || (item.tags && item.tags.length > 0)) {
       const tagBadges = (item.tags && item.tags.length > 0)
         ? item.tags.map(t => `<span class="${getTagBadgeClass(t)}">#${escapeHtml(t)}</span>`).join(' ')
@@ -2917,6 +2980,25 @@
         btn.classList.toggle('is-open', willOpen);
       });
     });
+
+    contentEl.querySelectorAll('[data-subpage-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const subId = btn.dataset.subpageId;
+        if (subId) openPreviewModal(subId, { pushHistory: true });
+      });
+    });
+
+    const btnAddSubpage = contentEl.querySelector('#btn-preview-add-subpage');
+    if (btnAddSubpage) {
+      btnAddSubpage.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openAddModal({
+          parentId: btnAddSubpage.dataset.parentId || null,
+          defaultType: btnAddSubpage.dataset.parentType || 'login'
+        });
+      });
+    }
   }
 
   function getItemCategoryDisplayName(type) {
@@ -2935,33 +3017,64 @@
     return type;
   }
 
+  function getItemAncestorChain(item) {
+    const chain = [];
+    const seen = new Set();
+    let curr = item;
+    while (curr && curr.parentId && !seen.has(String(curr.id))) {
+      seen.add(String(curr.id));
+      const parent = (state.vaultItems || []).find(v => String(v.id) === String(curr.parentId) && !v.deleted);
+      if (!parent || seen.has(String(parent.id))) break;
+      chain.unshift(parent);
+      curr = parent;
+    }
+    return chain;
+  }
+
   function renderPreviewBreadcrumbs(currentItem) {
     const navEl = document.getElementById('preview-breadcrumbs');
-    if (!navEl) return;
-    if (!state.previewHistory || state.previewHistory.length === 0) {
-      navEl.classList.add('hidden');
-      navEl.innerHTML = '';
-      return;
-    }
+    if (!navEl || !currentItem) return;
+
+    const catKey = currentItem.type || 'login';
+    const catLabel = getItemCategoryDisplayName(catKey);
+    const ancestors = getItemAncestorChain(currentItem);
+
+    const ancestorIds = new Set(ancestors.map(a => String(a.id)));
+    const extraHops = (state.previewHistory || []).filter(
+      h => h && String(h.id) !== String(currentItem.id) && !ancestorIds.has(String(h.id))
+    );
 
     let html = `
-      <button type="button" class="breadcrumb-btn" data-crumb-vault="true" title="Back to Vault">
-        <i class="fa-solid fa-vault"></i><span>Vault</span>
+      <button type="button" class="breadcrumb-btn" data-crumb-vault="all" title="Back to All Items">
+        <i class="fa-solid fa-vault"></i><span>All Items</span>
+      </button>
+      <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+      <button type="button" class="breadcrumb-btn" data-crumb-category="${escapeHtml(catKey)}" title="View ${escapeHtml(catLabel)}">
+        <span>${escapeHtml(catLabel)}</span>
       </button>
     `;
 
-    state.previewHistory.forEach((crumb, idx) => {
+    extraHops.forEach((crumb, idx) => {
       html += `
         <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
-        <button type="button" class="breadcrumb-btn" data-crumb-index="${idx}" title="${escapeHtml(crumb.title)}">
+        <button type="button" class="breadcrumb-btn" data-crumb-history="${escapeHtml(crumb.id)}" data-crumb-hist-idx="${idx}" title="${escapeHtml(crumb.title)}">
           <span>${escapeHtml(crumb.title)}</span>
+        </button>
+      `;
+    });
+
+    ancestors.forEach(anc => {
+      html += `
+        <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+        <button type="button" class="breadcrumb-btn" data-crumb-item="${escapeHtml(anc.id)}" title="Open ${escapeHtml(anc.title)}">
+          <span>${escapeHtml(anc.title)}</span>
         </button>
       `;
     });
 
     html += `
       <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
-      <span class="breadcrumb-current">${escapeHtml(currentItem.title)}</span>
+      <span class="breadcrumb-current">${escapeHtml(currentItem.title || 'Untitled')}</span>
     `;
 
     navEl.innerHTML = html;
@@ -2971,18 +3084,110 @@
       pushNavSnapshot();
       state.previewHistory = [];
       state.currentPreviewId = null;
+      state.currentCategory = 'all';
+      state.selectedTag = null;
+      sessionStorage.setItem('cipher_active_category', 'all');
+      sessionStorage.removeItem('cipher_active_tag');
+      setSidebarActiveForState('view-vault');
       switchView(DOM.viewVault);
       renderVault();
     });
 
-    navEl.querySelectorAll('[data-crumb-index]').forEach(btn => {
+    navEl.querySelector('[data-crumb-category]')?.addEventListener('click', () => {
+      pushNavSnapshot();
+      state.previewHistory = [];
+      state.currentPreviewId = null;
+      state.currentCategory = catKey;
+      state.selectedTag = null;
+      sessionStorage.setItem('cipher_active_category', catKey);
+      sessionStorage.removeItem('cipher_active_tag');
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault);
+      renderVault();
+    });
+
+    navEl.querySelectorAll('[data-crumb-item]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const idx = parseInt(btn.dataset.crumbIndex, 10);
-        const target = state.previewHistory[idx];
-        if (!target) return;
+        const targetId = btn.dataset.crumbItem;
+        if (targetId) openPreviewModal(targetId, { pushHistory: false, skipHistoryPush: true });
+      });
+    });
+
+    navEl.querySelectorAll('[data-crumb-history]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.crumbHistIdx, 10);
+        const targetId = btn.dataset.crumbHistory;
+        if (!targetId) return;
         pushNavSnapshot();
-        state.previewHistory = state.previewHistory.slice(0, idx);
-        openPreviewModal(target.id, { fromBack: true, skipHistoryPush: true });
+        state.previewHistory = state.previewHistory.slice(0, Math.max(0, idx));
+        openPreviewModal(targetId, { fromBack: true, skipHistoryPush: true });
+      });
+    });
+  }
+
+  function renderEditorBreadcrumbs() {
+    const navEl = document.getElementById('editor-breadcrumbs');
+    if (!navEl) return;
+    const catKey = (DOM.itemType && DOM.itemType.value) ? DOM.itemType.value : 'login';
+    const catLabel = getItemCategoryDisplayName(catKey);
+    const parentItem = state.editingParentId
+      ? (state.vaultItems || []).find(v => String(v.id) === String(state.editingParentId) && !v.deleted)
+      : null;
+    const ancestors = parentItem ? [...getItemAncestorChain(parentItem), parentItem] : [];
+    const fallbackTitle = (DOM.itemId && !DOM.itemId.value && state.editingParentId) ? 'New Sub-page' : 'New Page';
+    const currentTitle = (DOM.itemTitleInput && DOM.itemTitleInput.value.trim()) ? DOM.itemTitleInput.value.trim() : fallbackTitle;
+
+    let html = `
+      <button type="button" class="breadcrumb-btn" data-ed-crumb-vault="all" title="Back to All Items">
+        <i class="fa-solid fa-vault"></i><span>All Items</span>
+      </button>
+      <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+      <button type="button" class="breadcrumb-btn" data-ed-crumb-cat="${escapeHtml(catKey)}" title="View ${escapeHtml(catLabel)}">
+        <span>${escapeHtml(catLabel)}</span>
+      </button>
+    `;
+
+    ancestors.forEach(anc => {
+      html += `
+        <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+        <button type="button" class="breadcrumb-btn" data-ed-crumb-item="${escapeHtml(anc.id)}" title="Open ${escapeHtml(anc.title)}">
+          <span>${escapeHtml(anc.title)}</span>
+        </button>
+      `;
+    });
+
+    html += `
+      <i class="fa-solid fa-chevron-right breadcrumb-sep"></i>
+      <span class="breadcrumb-current">${escapeHtml(currentTitle)}</span>
+    `;
+
+    navEl.innerHTML = html;
+    navEl.classList.remove('hidden');
+
+    navEl.querySelector('[data-ed-crumb-vault]')?.addEventListener('click', () => {
+      state.currentCategory = 'all';
+      state.selectedTag = null;
+      sessionStorage.setItem('cipher_active_category', 'all');
+      sessionStorage.removeItem('cipher_active_tag');
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault);
+      renderVault();
+    });
+
+    navEl.querySelector('[data-ed-crumb-cat]')?.addEventListener('click', () => {
+      state.currentCategory = catKey;
+      state.selectedTag = null;
+      sessionStorage.setItem('cipher_active_category', catKey);
+      sessionStorage.removeItem('cipher_active_tag');
+      setSidebarActiveForState('view-vault');
+      switchView(DOM.viewVault);
+      renderVault();
+    });
+
+    navEl.querySelectorAll('[data-ed-crumb-item]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.edCrumbItem;
+        if (targetId) openPreviewModal(targetId);
       });
     });
   }
@@ -3498,11 +3703,14 @@
 
     if (state.currentViewMode === 'list') {
       DOM.itemsContainer.classList.add('list-view');
-    } else {
+      DOM.itemsContainer.classList.remove('table-view');
+    } else if (state.currentViewMode === 'table') {
       DOM.itemsContainer.classList.remove('list-view');
+      DOM.itemsContainer.classList.add('table-view');
+    } else {
+      DOM.itemsContainer.classList.remove('list-view', 'table-view');
     }
 
-    const cards = await Promise.all(items.map(item => createItemCard(item)));
     const fragment = document.createDocumentFragment();
 
     // Trash warning banner
@@ -3519,7 +3727,7 @@
         border: 1px solid rgba(245,158,11,0.3);
         color: #f59e0b;
         font-size: 0.85rem;
-        margin-bottom: 0.25rem;
+        margin-bottom: 0.65rem;
       `;
       banner.innerHTML = `
         <i class="fa-solid fa-triangle-exclamation" style="font-size:1.1rem; flex-shrink:0;"></i>
@@ -3531,8 +3739,283 @@
       fragment.appendChild(banner);
     }
 
+    if (state.currentViewMode === 'table') {
+      fragment.appendChild(createVaultDatabaseTable(items));
+      DOM.itemsContainer.appendChild(fragment);
+      return;
+    }
+
+    const cards = await Promise.all(items.map(item => createItemCard(item)));
     cards.forEach(card => fragment.appendChild(card));
     DOM.itemsContainer.appendChild(fragment);
+  }
+
+  function createVaultDatabaseTable(items) {
+    const reuseMap = {};
+    (state.vaultItems || []).forEach(v => {
+      if (v && !v.deleted && !v.archived && v.password && v.password.trim()) {
+        reuseMap[v.password] = (reuseMap[v.password] || 0) + 1;
+      }
+    });
+
+    const childCountMap = {};
+    const itemById = new Map();
+    (state.vaultItems || []).forEach(v => {
+      if (v && v.id !== undefined && v.id !== null) {
+        itemById.set(String(v.id), v);
+        if (v.parentId && !v.deleted) {
+          const pKey = String(v.parentId);
+          childCountMap[pKey] = (childCountMap[pKey] || 0) + 1;
+        }
+      }
+    });
+
+    const wrap = document.createElement('div');
+    wrap.className = 'vault-table-wrap';
+    const visibleAllSelected = items.length > 0 && items.every(i => state.selectedItemIds.has(i.id));
+
+    const rowsHtml = items.map(item => {
+      const accountVal = item.username || item.email || item.mobile || item.bankname || item.accountno || '';
+      const secretVal = item.password || item.pin || item.cvv || '';
+      const safeUrl = normalizeExternalUrl(item.url);
+      const displayHost = safeUrl ? safeUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '') : '';
+      const isSelected = state.selectedItemIds.has(item.id);
+
+      const st = item.password ? Generator.calculateStrength(item.password) : null;
+      const isWeak = st && (st.score === 'weak' || st.score === 'fair');
+      const reuseCount = (item.password && reuseMap[item.password] > 1) ? reuseMap[item.password] : 0;
+      const isOutdated = isItemPasswordOutdated(item);
+
+      const statusBadges = [];
+      if (isWeak) statusBadges.push('<span class="badge-pill audit-pill-weak">Weak</span>');
+      if (reuseCount > 1) statusBadges.push(`<span class="badge-pill audit-pill-reused">Reused ×${reuseCount}</span>`);
+      if (isOutdated) statusBadges.push('<span class="badge-pill audit-pill-outdated">Outdated</span>');
+      if (statusBadges.length === 0 && item.password) {
+        statusBadges.push(`<span class="strength-text">${escapeHtml(st.text)}</span>`);
+      }
+
+      const tagsList = Array.isArray(item.tags) ? item.tags : [];
+      const tagsHtml = tagsList.map(tag => `<button type="button" class="${getTagBadgeClass(tag, state.selectedTag === tag ? 'active' : '')}" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join('');
+
+      const parentItem = item.parentId ? itemById.get(String(item.parentId)) : null;
+      const childCount = childCountMap[String(item.id)] || 0;
+      const subParts = [];
+      if (parentItem && !parentItem.deleted) subParts.push(`↳ in ${parentItem.title}`);
+      if (childCount > 0) subParts.push(`${childCount} sub-page${childCount > 1 ? 's' : ''}`);
+      const subText = subParts.length > 0 ? subParts.join(' · ') : getItemCategoryDisplayName(item.type);
+
+      return `
+        <tr class="vault-db-row${isSelected ? ' selected' : ''}" data-item-id="${escapeHtml(item.id)}">
+          <td class="vault-table-check-col">
+            <input type="checkbox" class="vault-table-cb" data-item-id="${escapeHtml(item.id)}" ${isSelected ? 'checked' : ''} aria-label="Select ${escapeHtml(item.title)}">
+          </td>
+          <td>
+            <button type="button" class="vault-table-title-btn btn-table-preview" data-item-id="${escapeHtml(item.id)}">
+              <span class="vault-table-icon">${getIconHtml(item)}</span>
+              <span class="vault-table-title-meta">
+                <span class="vault-table-title-text">${escapeHtml(item.title)}</span>
+                <span class="vault-table-submeta">${escapeHtml(subText)}</span>
+              </span>
+            </button>
+          </td>
+          <td>
+            ${accountVal ? `
+              <div class="vault-table-cell-flex">
+                <span class="vault-table-ellipsis" title="${escapeHtml(accountVal)}">${escapeHtml(accountVal)}</span>
+                <button type="button" class="vault-table-mini-btn btn-table-copy" data-val="${escapeHtml(accountVal)}" data-label="Account copied!" title="Copy Account">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+              </div>
+            ` : '<span style="color:var(--text-dim);">—</span>'}
+          </td>
+          <td>
+            ${secretVal ? `
+              <div class="vault-table-cell-flex">
+                <span class="vault-table-secret" data-masked="true">••••••••</span>
+                <button type="button" class="vault-table-mini-btn btn-table-eye" data-secret="${escapeHtml(secretVal)}" title="Show/Hide Password">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+                <button type="button" class="vault-table-mini-btn btn-table-copy" data-val="${escapeHtml(secretVal)}" data-label="Code copied to clipboard!" title="Copy Secret">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+              </div>
+            ` : '<span style="color:var(--text-dim);">—</span>'}
+          </td>
+          <td>
+            ${safeUrl ? `
+              <div class="vault-table-cell-flex">
+                <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="vault-table-url-link" title="${escapeHtml(safeUrl)}">${escapeHtml(displayHost)}</a>
+              </div>
+            ` : '<span style="color:var(--text-dim);">—</span>'}
+          </td>
+          <td>
+            <div class="vault-table-tags-wrap">
+              ${tagsHtml}
+              <button type="button" class="vault-table-mini-btn btn-table-label" data-item-id="${escapeHtml(item.id)}" title="Add Label">
+                <i class="fa-solid fa-plus"></i>
+              </button>
+            </div>
+          </td>
+          <td>
+            <div class="vault-table-status-wrap">${statusBadges.join('') || '<span style="color:var(--text-dim);">—</span>'}</div>
+          </td>
+          <td style="white-space:nowrap; color:var(--text-dim); font-size:0.78rem;">${escapeHtml(formatDate(item.updatedAt))}</td>
+          <td>
+            <div class="vault-table-actions">
+              <button type="button" class="vault-table-mini-btn btn-table-edit" data-item-id="${escapeHtml(item.id)}" title="Edit Page">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button type="button" class="vault-table-mini-btn btn-table-duplicate" data-item-id="${escapeHtml(item.id)}" title="Duplicate Page">
+                <i class="fa-regular fa-clone"></i>
+              </button>
+              <button type="button" class="vault-table-mini-btn btn-table-share" data-item-id="${escapeHtml(item.id)}" title="Share Securely">
+                <i class="fa-solid fa-share-nodes"></i>
+              </button>
+              ${item.deleted ? `
+                <button type="button" class="vault-table-mini-btn btn-table-restore" data-item-id="${escapeHtml(item.id)}" title="Restore from Trash">
+                  <i class="fa-solid fa-trash-can-arrow-up"></i>
+                </button>
+              ` : `
+                <button type="button" class="vault-table-mini-btn btn-table-trash" data-item-id="${escapeHtml(item.id)}" title="Move to Trash">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
+              `}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    wrap.innerHTML = `
+      <table class="vault-db-table">
+        <thead>
+          <tr>
+            <th class="vault-table-check-col">
+              <input type="checkbox" id="table-select-all-cb" class="vault-table-cb" ${visibleAllSelected ? 'checked' : ''} aria-label="Select all visible items">
+            </th>
+            <th>
+              <button type="button" class="vault-table-sort-btn ${state.sortBy === 'title' ? 'active' : ''}" data-table-sort="title">
+                <span>Page</span><i class="fa-solid fa-arrow-down-a-z"></i>
+              </button>
+            </th>
+            <th>Account</th>
+            <th>Password</th>
+            <th>Website</th>
+            <th>Labels</th>
+            <th>
+              <button type="button" class="vault-table-sort-btn ${state.sortBy === 'strength' ? 'active' : ''}" data-table-sort="strength">
+                <span>Security</span><i class="fa-solid fa-shield-halved"></i>
+              </button>
+            </th>
+            <th>
+              <button type="button" class="vault-table-sort-btn ${state.sortBy === 'updated' ? 'active' : ''}" data-table-sort="updated">
+                <span>Updated</span><i class="fa-regular fa-clock"></i>
+              </button>
+            </th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+
+    wrap.querySelector('#table-select-all-cb')?.addEventListener('change', (e) => {
+      const check = !!e.target.checked;
+      if (check) {
+        items.forEach(i => state.selectedItemIds.add(i.id));
+      } else {
+        items.forEach(i => state.selectedItemIds.delete(i.id));
+      }
+      renderVault();
+    });
+
+    wrap.querySelectorAll('.vault-table-cb[data-item-id]').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        const target = items.find(i => String(i.id) === String(cb.dataset.itemId));
+        if (!target) return;
+        const row = cb.closest('.vault-db-row');
+        if (e.target.checked) {
+          state.selectedItemIds.add(target.id);
+          row?.classList.add('selected');
+        } else {
+          state.selectedItemIds.delete(target.id);
+          row?.classList.remove('selected');
+        }
+        updateBulkActionToolbar();
+      });
+    });
+
+    wrap.querySelectorAll('[data-table-sort]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.tableSort;
+        if (!mode) return;
+        state.sortBy = mode;
+        sessionStorage.setItem('cipher_sort_by', mode);
+        if (DOM.sortSelect) {
+          DOM.sortSelect.value = mode;
+          DOM.sortSelect.dispatchEvent(new Event('change'));
+        } else {
+          renderVault();
+        }
+      });
+    });
+
+    wrap.querySelectorAll('.btn-table-preview').forEach(btn => {
+      btn.addEventListener('click', () => openPreviewModal(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-edit').forEach(btn => {
+      btn.addEventListener('click', () => openEditModal(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-duplicate').forEach(btn => {
+      btn.addEventListener('click', () => duplicateItem(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-share').forEach(btn => {
+      btn.addEventListener('click', () => generateShareLink(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-trash').forEach(btn => {
+      btn.addEventListener('click', () => moveToTrash(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-restore').forEach(btn => {
+      btn.addEventListener('click', () => restoreFromTrash(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-label').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openQuickLabelPopover(btn.dataset.itemId, btn);
+      });
+    });
+    wrap.querySelectorAll('.btn-table-copy').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        copyToClipboard(btn.dataset.val, btn.dataset.label || 'Copied!', btn);
+      });
+    });
+    wrap.querySelectorAll('.btn-table-eye').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const secretSpan = btn.closest('td')?.querySelector('.vault-table-secret');
+        if (!secretSpan) return;
+        const isMasked = secretSpan.dataset.masked !== 'false';
+        secretSpan.textContent = isMasked ? (btn.dataset.secret || '') : '••••••••';
+        secretSpan.dataset.masked = isMasked ? 'false' : 'true';
+        const ic = btn.querySelector('i');
+        if (ic) ic.className = isMasked ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+      });
+    });
+    wrap.querySelectorAll('.tag-badge[data-tag]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tag = btn.dataset.tag;
+        pushNavSnapshot();
+        state.selectedTag = state.selectedTag === tag ? null : tag;
+        if (state.selectedTag) sessionStorage.setItem('cipher_active_tag', state.selectedTag);
+        else sessionStorage.removeItem('cipher_active_tag');
+        setSidebarActiveForState('view-vault');
+        renderVault();
+      });
+    });
+
+    return wrap;
   }
 
   async function createItemCard(item) {
@@ -3710,6 +4193,9 @@
 
     const isLoginOrCustom = (item.type === 'login' || !['card', 'bank', 'note'].includes(item.type));
     const linkCount = getItemTotalLinksCount(item);
+    const parentItem = item.parentId
+      ? (state.vaultItems || []).find(v => String(v.id) === String(item.parentId) && !v.deleted)
+      : null;
 
     card.innerHTML = `
       <div class="item-header">
@@ -3718,9 +4204,10 @@
         </div>
         <div class="item-favicon" style="cursor:pointer;" title="Click to View Details">${iconHtml}</div>
         <div class="item-title-block" style="cursor:pointer;" title="Click to View Details">
-          <div class="item-title" style="display:flex; align-items:center; gap:0.35rem;">
+          <div class="item-title" style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
             <span>${escapeHtml(item.title)}</span>
             ${item.favorite ? '<i class="fa-solid fa-star" style="color:var(--accent-yellow); font-size:0.85rem;" title="Pinned"></i>' : ''}
+            ${parentItem ? `<span class="card-parent-pill" title="Sub-page in ${escapeHtml(parentItem.title)}">↳ ${escapeHtml(parentItem.title)}</span>` : ''}
           </div>
           <div class="item-sub">${escapeHtml(subText)}</div>
         </div>
@@ -5750,7 +6237,81 @@
     { kind: 'block', id: 'secret', title: 'Secret Row', desc: 'Masked PIN or key with Eye toggle & Copy', icon: 'fa-solid fa-eye-slash', category: 'Notion Blocks' },
     { kind: 'block', id: 'toggle', title: 'Toggle', desc: 'Collapsible section for recovery details', icon: 'fa-solid fa-caret-right', category: 'Notion Blocks' },
     { kind: 'block', id: 'callout', title: 'Callout', desc: 'Highlighted alert or info banner', icon: 'fa-regular fa-lightbulb', category: 'Notion Blocks' },
-    { kind: 'block', id: 'divider', title: 'Divider', desc: 'Clean horizontal separator line', icon: 'fa-solid fa-minus', category: 'Notion Blocks' }
+    { kind: 'block', id: 'divider', title: 'Divider', desc: 'Clean horizontal separator line', icon: 'fa-solid fa-minus', category: 'Notion Blocks' },
+    { kind: 'block', id: 'subpage', title: 'Sub-page', desc: 'Nest a child page inside this page', icon: 'fa-regular fa-file-lines', category: 'Notion Blocks' }
+  ];
+
+  const NOTION_PAGE_TEMPLATES = [
+    {
+      kind: 'template',
+      id: 'tpl_login_2fa',
+      title: 'Login & 2FA Template',
+      desc: 'Username, Email, Password, 2FA TOTP & backup checklist',
+      icon: 'fa-solid fa-key',
+      group: 'Starter Templates',
+      fields: ['username', 'email', 'password', 'totp', 'url'],
+      blocks: [
+        { type: 'checklist', content: 'Verify 2FA recovery codes stored', checked: false },
+        { type: 'callout', icon: '🔐', tone: 'cyan', content: 'Keep password updated regularly for high account security.' }
+      ]
+    },
+    {
+      kind: 'template',
+      id: 'tpl_api_env',
+      title: 'API & Server Secrets Template',
+      desc: 'Host URL, Secret Env Key row & CLI code snippet',
+      icon: 'fa-solid fa-code',
+      group: 'Starter Templates',
+      fields: ['url', 'notes'],
+      blocks: [
+        { type: 'heading2', content: 'Environment Secrets' },
+        { type: 'secret', label: 'API_KEY', value: '' },
+        { type: 'code', content: 'export API_KEY="<secret>"' },
+        { type: 'callout', icon: '⚠️', tone: 'warning', content: 'Never commit production secrets in plain repositories.' }
+      ]
+    },
+    {
+      kind: 'template',
+      id: 'tpl_ssh_key',
+      title: 'SSH / Server Access Template',
+      desc: 'User, Host URL, Passphrase secret & Private Key block',
+      icon: 'fa-solid fa-terminal',
+      group: 'Starter Templates',
+      fields: ['username', 'url'],
+      blocks: [
+        { type: 'secret', label: 'SSH Passphrase', value: '' },
+        { type: 'code', content: 'ssh user@server-ip' },
+        { type: 'checklist', content: 'Tested key login access', checked: false }
+      ]
+    },
+    {
+      kind: 'template',
+      id: 'tpl_bank_card',
+      title: 'Bank & Card Bundle Template',
+      desc: 'Bank account, IFSC, Debit card fields & UPI PIN row',
+      icon: 'fa-solid fa-building-columns',
+      group: 'Starter Templates',
+      fields: ['bankname', 'accountno', 'ifsc', 'pin', 'cardholder', 'cardnumber', 'exp', 'cvv'],
+      blocks: [
+        { type: 'secret', label: 'UPI / NetBanking PIN', value: '' }
+      ]
+    },
+    {
+      kind: 'template',
+      id: 'tpl_recovery_note',
+      title: 'Recovery Kit & Checklist Template',
+      desc: 'Heading, To-do list, Toggle & Security callout',
+      icon: 'fa-solid fa-list-check',
+      group: 'Starter Templates',
+      fields: [],
+      blocks: [
+        { type: 'heading2', content: 'Recovery Checklist' },
+        { type: 'checklist', content: 'Primary recovery email confirmed', checked: false },
+        { type: 'checklist', content: 'Offline backup stored safely', checked: false },
+        { type: 'toggle', title: 'Recovery Codes & Instructions', content: '', open: true },
+        { type: 'callout', icon: '💡', tone: 'default', content: 'Type / to add any block or credential field.' }
+      ]
+    }
   ];
 
   const VAULT_FIELD_CATALOG = [
@@ -5833,6 +6394,7 @@
       title: '',
       label: '',
       value: '',
+      targetId: null,
       checked: false,
       open: true,
       icon: '💡',
@@ -5850,6 +6412,7 @@
       title: typeof b.title === 'string' ? b.title : '',
       label: typeof b.label === 'string' ? b.label : '',
       value: typeof b.value === 'string' ? b.value : '',
+      targetId: b.targetId || null,
       checked: !!b.checked,
       open: b.open !== undefined ? !!b.open : true,
       icon: b.icon || '💡',
@@ -5860,6 +6423,7 @@
   function isEmptyNotionBlock(b) {
     if (!b) return true;
     if (b.type === 'divider') return false;
+    if (b.type === 'subpage') return !(b.title || '').trim() && !b.targetId;
     if (b.type === 'secret') return !(b.label || '').trim() && !(b.value || '').trim();
     if (b.type === 'toggle') return !(b.title || '').trim() && !(b.content || '').trim();
     return !(b.content || '').trim();
@@ -5872,6 +6436,11 @@
       .map(b => {
         const clean = { id: b.id || genNotionBlockId(), type: b.type || 'text' };
         if (clean.type === 'divider') return clean;
+        if (clean.type === 'subpage') {
+          clean.title = (b.title || '').trim();
+          clean.targetId = b.targetId || null;
+          return clean;
+        }
         if (clean.type === 'secret') {
           clean.label = (b.label || '').trim();
           clean.value = b.value || '';
@@ -5919,10 +6488,43 @@
 
   function updateBlankCanvasHint() {
     const hint = document.getElementById('notion-empty-hint-sub');
-    if (!hint) return;
-    const hasFields = state.activeFieldKeys && state.activeFieldKeys.size > 0;
+    const tplBar = document.getElementById('notion-template-bar');
+    const hasFields = !!(state.activeFieldKeys && state.activeFieldKeys.size > 0);
     const hasNonEmptyBlocks = Array.isArray(state.editingBlocks) && state.editingBlocks.some(b => !isEmptyNotionBlock(b));
-    hint.classList.toggle('hidden', hasFields || hasNonEmptyBlocks);
+    const isDirtyTitle = !!(DOM.itemTitleInput && DOM.itemTitleInput.value.trim());
+    const hideBlankGuides = hasFields || hasNonEmptyBlocks;
+    if (hint) hint.classList.toggle('hidden', hideBlankGuides);
+    if (tplBar) tplBar.classList.toggle('hidden', hideBlankGuides || isDirtyTitle);
+  }
+
+  function applyNotionTemplate(templateId, opts = {}) {
+    const tpl = NOTION_PAGE_TEMPLATES.find(t => t.id === templateId);
+    if (!tpl) return;
+    if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
+
+    (tpl.fields || []).forEach((k) => {
+      addModularField(k, { focus: false, openPicker: false, skipUndo: true });
+    });
+
+    const newBlocks = (tpl.blocks || []).map(b => createNotionBlock(b.type || 'text', b));
+    if (newBlocks.length > 0) {
+      const existing = state.editingBlocks || [];
+      if (existing.length === 1 && isEmptyNotionBlock(existing[0])) {
+        state.editingBlocks = newBlocks;
+      } else {
+        state.editingBlocks = [...existing, ...newBlocks];
+      }
+      renderNotionBlocksEditor();
+    } else {
+      updateBlankCanvasHint();
+    }
+
+    commitEditorStableSnapshot();
+
+    if (DOM.itemTitleInput && !DOM.itemTitleInput.value.trim()) {
+      DOM.itemTitleInput.focus({ preventScroll: true });
+    }
+    showToast(`Applied ${tpl.title}`, 'info');
   }
 
   function applyModularFieldVisibility() {
@@ -5980,7 +6582,8 @@
   }
 
   function addModularField(key, options = {}) {
-    const { focus = true, openPicker = true } = options;
+    const { focus = true, openPicker = true, skipUndo = false } = options;
+    if (!skipUndo) pushEditorUndoSnapshot();
     state.activeFieldKeys.add(key);
 
     if (key === 'customFields' && DOM.customFieldsContainer && DOM.customFieldsContainer.children.length === 0) {
@@ -5988,6 +6591,7 @@
     }
 
     applyModularFieldVisibility();
+    if (!skipUndo) commitEditorStableSnapshot();
 
     if (key === 'linkedItems' && openPicker) {
       const btn = document.getElementById('btn-open-linked-item-picker');
@@ -6013,9 +6617,11 @@
   }
 
   function removeModularField(key) {
+    pushEditorUndoSnapshot();
     clearModularFieldValue(key);
     state.activeFieldKeys.delete(key);
     applyModularFieldVisibility();
+    commitEditorStableSnapshot();
   }
 
   function positionNotionPopoverBox(pop, anchorEl, prefWidth = 320) {
@@ -6139,6 +6745,7 @@
 
     const matchingBlocks = NOTION_BLOCK_DEFS.filter(matches);
     const orderedFields = getOrderedVaultFieldMenuItems().filter(matches);
+    const matchingTemplates = NOTION_PAGE_TEMPLATES.filter(matches);
 
     const grouped = [];
     if (matchingBlocks.length > 0) {
@@ -6154,6 +6761,9 @@
         });
       }
     });
+    if (matchingTemplates.length > 0) {
+      grouped.push({ label: 'Starter Templates', items: matchingTemplates });
+    }
 
     const flatItems = [];
     grouped.forEach(g => g.items.forEach(it => flatItems.push(it)));
@@ -6282,11 +6892,21 @@
 
     closeNotionBlockMenu();
 
+    if (choice.kind === 'template') {
+      if (typeof slashIdx === 'number' && state.editingBlocks[slashIdx] && isEmptyNotionBlock(state.editingBlocks[slashIdx])) {
+        state.editingBlocks.splice(slashIdx, 1);
+      }
+      applyNotionTemplate(choice.id);
+      return;
+    }
+
     if (choice.kind === 'block') {
+      pushEditorUndoSnapshot();
       const newBlock = createNotionBlock(choice.id);
       if (typeof slashIdx === 'number' && state.editingBlocks[slashIdx] && isEmptyNotionBlock(state.editingBlocks[slashIdx]) && state.editingBlocks[slashIdx].type === 'text') {
         state.editingBlocks[slashIdx] = newBlock;
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
         focusNotionBlock(slashIdx);
       } else {
         const targetPos = typeof insertAfter === 'number'
@@ -6294,6 +6914,7 @@
           : (typeof slashIdx === 'number' ? Math.min(state.editingBlocks.length, slashIdx + 1) : state.editingBlocks.length);
         state.editingBlocks.splice(targetPos, 0, newBlock);
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
         focusNotionBlock(targetPos);
       }
       return;
@@ -6314,7 +6935,9 @@
     }
 
     if (choice.kind === 'bundle' && Array.isArray(choice.keys)) {
-      choice.keys.forEach((k, idx) => addModularField(k, { focus: idx === 0, openPicker: false }));
+      pushEditorUndoSnapshot();
+      choice.keys.forEach((k, idx) => addModularField(k, { focus: idx === 0, openPicker: false, skipUndo: true }));
+      commitEditorStableSnapshot();
       return;
     }
 
@@ -6343,15 +6966,18 @@
     const canMoveUp = blockIndex > 0;
     const canMoveDown = blockIndex < state.editingBlocks.length - 1;
 
+    const isSubpage = block.type === 'subpage';
     contentEl.innerHTML = `
-      <div class="notion-menu-section-label" style="padding-top:0.2rem;">Turn Into</div>
-      <div class="notion-ctx-turninto-grid">
-        ${TURN_INTO_TYPES.map(t => `
-          <button type="button" class="notion-turninto-chip ${block.type === t.id ? 'active' : ''}" data-turn-type="${t.id}">
-            ${escapeHtml(t.label)}
-          </button>
-        `).join('')}
-      </div>
+      ${!isSubpage ? `
+        <div class="notion-menu-section-label" style="padding-top:0.2rem;">Turn Into</div>
+        <div class="notion-ctx-turninto-grid">
+          ${TURN_INTO_TYPES.map(t => `
+            <button type="button" class="notion-turninto-chip ${block.type === t.id ? 'active' : ''}" data-turn-type="${t.id}">
+              ${escapeHtml(t.label)}
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
       <div class="notion-ctx-actions">
         ${canMoveUp ? `<button type="button" class="notion-ctx-btn" data-ctx-action="up"><i class="fa-solid fa-arrow-up"></i><span>Move Up</span></button>` : ''}
         ${canMoveDown ? `<button type="button" class="notion-ctx-btn" data-ctx-action="down"><i class="fa-solid fa-arrow-down"></i><span>Move Down</span></button>` : ''}
@@ -6366,6 +6992,7 @@
         const nextType = btn.dataset.turnType;
         const cur = state.editingBlocks[blockIndex];
         if (!cur) return;
+        pushEditorUndoSnapshot();
         const prevText = cur.content || cur.title || cur.value || '';
         const prevLabel = cur.label || '';
         cur.type = nextType;
@@ -6380,6 +7007,7 @@
         }
         closeNotionBlockContextMenu();
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
         focusNotionBlock(blockIndex);
       });
     });
@@ -6389,30 +7017,38 @@
         e.stopPropagation();
         const act = btn.dataset.ctxAction;
         if (act === 'up' && blockIndex > 0) {
+          pushEditorUndoSnapshot();
           const [moved] = state.editingBlocks.splice(blockIndex, 1);
           state.editingBlocks.splice(blockIndex - 1, 0, moved);
           closeNotionBlockContextMenu();
           renderNotionBlocksEditor();
+          commitEditorStableSnapshot();
           focusNotionBlock(blockIndex - 1);
         } else if (act === 'down' && blockIndex < state.editingBlocks.length - 1) {
+          pushEditorUndoSnapshot();
           const [moved] = state.editingBlocks.splice(blockIndex, 1);
           state.editingBlocks.splice(blockIndex + 1, 0, moved);
           closeNotionBlockContextMenu();
           renderNotionBlocksEditor();
+          commitEditorStableSnapshot();
           focusNotionBlock(blockIndex + 1);
         } else if (act === 'duplicate') {
+          pushEditorUndoSnapshot();
           const dup = cloneNotionBlock({ ...state.editingBlocks[blockIndex], id: genNotionBlockId() });
           state.editingBlocks.splice(blockIndex + 1, 0, dup);
           closeNotionBlockContextMenu();
           renderNotionBlocksEditor();
+          commitEditorStableSnapshot();
           focusNotionBlock(blockIndex + 1);
         } else if (act === 'delete') {
+          pushEditorUndoSnapshot();
           state.editingBlocks.splice(blockIndex, 1);
           if (state.editingBlocks.length === 0 && state.activeFieldKeys.size === 0) {
             state.editingBlocks.push(createNotionBlock('text'));
           }
           closeNotionBlockContextMenu();
           renderNotionBlocksEditor();
+          commitEditorStableSnapshot();
         }
       });
     });
@@ -6462,6 +7098,22 @@
   function buildBlockBodyHtml(b, idx) {
     if (b.type === 'divider') {
       return '<div class="notion-divider-line" aria-label="Divider"></div>';
+    }
+    if (b.type === 'subpage') {
+      const linked = b.targetId
+        ? (state.vaultItems || []).find(v => String(v.id) === String(b.targetId) && !v.deleted)
+        : null;
+      const subTitle = b.title || (linked ? linked.title : '');
+      const iconHtml = linked ? getIconHtml(linked) : '<i class="fa-regular fa-file-lines"></i>';
+      return `
+        <div class="notion-subpage-row">
+          <span class="notion-subpage-icon">${iconHtml}</span>
+          <input type="text" class="notion-subpage-title-input" data-block-field="title" placeholder="Sub-page title..." value="${escapeHtml(subTitle)}">
+          ${linked
+            ? `<button type="button" class="btn-open-subpage-inline" data-action="open-subpage" data-target-id="${escapeHtml(linked.id)}">Open <i class="fa-solid fa-arrow-right"></i></button>`
+            : '<span class="notion-subpage-hint">Created on Save</span>'}
+        </div>
+      `;
     }
     if (b.type === 'heading1' || b.type === 'heading2' || b.type === 'heading3') {
       const cls = b.type === 'heading1' ? 'notion-block-h1' : (b.type === 'heading2' ? 'notion-block-h2' : 'notion-block-h3');
@@ -6708,6 +7360,10 @@
 
       const dragBtn = row.querySelector('.btn-gutter-block-menu');
       let didDrag = false;
+      const clearBlockDropIndicators = () => {
+        container.querySelectorAll('.notion-block-row.is-drag-over-before, .notion-block-row.is-drag-over-after')
+          .forEach(el => el.classList.remove('is-drag-over-before', 'is-drag-over-after'));
+      };
       if (dragBtn) {
         dragBtn.addEventListener('dragstart', (e) => {
           didDrag = true;
@@ -6721,7 +7377,7 @@
         dragBtn.addEventListener('dragend', () => {
           draggedNotionBlockIdx = -1;
           row.classList.remove('is-dragging');
-          container.querySelectorAll('.notion-block-row.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
+          clearBlockDropIndicators();
           setTimeout(() => { didDrag = false; }, 50);
         });
         dragBtn.addEventListener('click', (e) => {
@@ -6738,39 +7394,66 @@
       row.addEventListener('dragover', (e) => {
         if (draggedNotionBlockIdx === -1 || draggedNotionBlockIdx === idx) return;
         e.preventDefault();
-        row.classList.add('is-drag-over');
+        const rect = row.getBoundingClientRect();
+        const dropPos = e.clientY < (rect.top + rect.height / 2) ? 'before' : 'after';
+        clearBlockDropIndicators();
+        row.dataset.dropPos = dropPos;
+        row.classList.add(dropPos === 'before' ? 'is-drag-over-before' : 'is-drag-over-after');
       });
-      row.addEventListener('dragleave', () => {
-        row.classList.remove('is-drag-over');
+      row.addEventListener('dragleave', (e) => {
+        if (!row.contains(e.relatedTarget)) {
+          row.classList.remove('is-drag-over-before', 'is-drag-over-after');
+          delete row.dataset.dropPos;
+        }
       });
       row.addEventListener('drop', (e) => {
         if (draggedNotionBlockIdx === -1 || draggedNotionBlockIdx === idx) return;
         e.preventDefault();
-        row.classList.remove('is-drag-over');
+        const rect = row.getBoundingClientRect();
+        const dropPos = row.dataset.dropPos || (e.clientY < (rect.top + rect.height / 2) ? 'before' : 'after');
+        clearBlockDropIndicators();
         const fromIdx = draggedNotionBlockIdx;
         draggedNotionBlockIdx = -1;
-        const [moved] = state.editingBlocks.splice(fromIdx, 1);
-        const toIdx = fromIdx < idx ? idx - 1 : idx;
-        state.editingBlocks.splice(toIdx, 0, moved);
-        renderNotionBlocksEditor();
+        let toIdx = dropPos === 'after' ? idx + 1 : idx;
+        if (fromIdx < toIdx) toIdx -= 1;
+        if (toIdx !== fromIdx && toIdx >= 0 && toIdx < state.editingBlocks.length) {
+          if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
+          const [moved] = state.editingBlocks.splice(fromIdx, 1);
+          state.editingBlocks.splice(toIdx, 0, moved);
+          renderNotionBlocksEditor();
+          commitEditorStableSnapshot();
+          focusNotionBlock(toIdx);
+        }
+      });
+
+      row.querySelector('[data-action="open-subpage"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tid = e.currentTarget.dataset.targetId;
+        if (tid) openPreviewModal(tid, { pushHistory: true });
       });
 
       row.querySelector('[data-action="toggle-check"]')?.addEventListener('click', () => {
+        pushEditorUndoSnapshot();
         b.checked = !b.checked;
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
       });
 
       row.querySelector('[data-action="toggle-collapse"]')?.addEventListener('click', () => {
+        pushEditorUndoSnapshot();
         b.open = !b.open;
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
       });
 
       row.querySelector('[data-action="cycle-callout-icon"]')?.addEventListener('click', () => {
+        pushEditorUndoSnapshot();
         const curPos = CALLOUT_PRESETS.findIndex(p => p.icon === b.icon);
         const nextPreset = CALLOUT_PRESETS[(curPos + 1) % CALLOUT_PRESETS.length];
         b.icon = nextPreset.icon;
         b.tone = nextPreset.tone;
         renderNotionBlocksEditor();
+        commitEditorStableSnapshot();
       });
 
       row.querySelector('[data-action="toggle-secret-eye"]')?.addEventListener('click', (e) => {
@@ -6888,9 +7571,11 @@
 
           if (e.key === 'Enter' && !e.shiftKey && (b.type === 'text' || b.type === 'heading1' || b.type === 'heading2' || b.type === 'heading3' || b.type === 'checklist')) {
             e.preventDefault();
+            pushEditorUndoSnapshot();
             if (b.type === 'checklist' && !(b.content || '').trim()) {
               b.type = 'text';
               renderNotionBlocksEditor();
+              commitEditorStableSnapshot();
               focusNotionBlock(idx);
               return;
             }
@@ -6898,6 +7583,7 @@
             const nextBlk = createNotionBlock(nextType);
             state.editingBlocks.splice(idx + 1, 0, nextBlk);
             renderNotionBlocksEditor();
+            commitEditorStableSnapshot();
             focusNotionBlock(idx + 1);
             return;
           }
@@ -6905,15 +7591,19 @@
           if (e.key === 'Backspace' && fieldEl.value === '' && fieldName === 'content') {
             if (b.type !== 'text') {
               e.preventDefault();
+              pushEditorUndoSnapshot();
               b.type = 'text';
               renderNotionBlocksEditor();
+              commitEditorStableSnapshot();
               focusNotionBlock(idx);
               return;
             }
             if (state.editingBlocks.length > 1) {
               e.preventDefault();
+              pushEditorUndoSnapshot();
               state.editingBlocks.splice(idx, 1);
               renderNotionBlocksEditor();
+              commitEditorStableSnapshot();
               focusNotionBlock(Math.max(0, idx - 1));
             }
           }
@@ -6931,19 +7621,324 @@
     updateBlankCanvasHint();
   }
 
+  // --- EDITOR UNDO/REDO & SAFE LOCAL DRAFT ENGINE ---
+  const EDITOR_DRAFT_STORAGE_KEY = 'cipher_editor_drafts_v1';
+  const editorHistoryState = {
+    draftKey: 'new',
+    undo: [],
+    redo: [],
+    max: 40,
+    lastCommittedStr: '',
+    typingTimer: null,
+    draftTimer: null,
+    isApplying: false,
+    pendingDraft: null
+  };
+
+  function captureEditorSnapshot() {
+    const customFields = [];
+    if (DOM.customFieldsContainer) {
+      DOM.customFieldsContainer.querySelectorAll('.custom-field-row').forEach(row => {
+        customFields.push({
+          label: row.querySelector('.cf-label')?.value || '',
+          value: row.querySelector('.cf-value')?.value || '',
+          isSecret: !!row.querySelector('.cf-secret')?.checked
+        });
+      });
+    }
+    return {
+      title: DOM.itemTitleInput ? DOM.itemTitleInput.value : '',
+      type: DOM.itemType ? DOM.itemType.value : 'login',
+      parentId: state.editingParentId || null,
+      tags: DOM.itemTags ? DOM.itemTags.value : '',
+      icon: DOM.itemIcon ? DOM.itemIcon.value : '',
+      activeFieldKeys: Array.from(state.activeFieldKeys || []),
+      linkedIds: Array.isArray(state.editingLinkedIds) ? [...state.editingLinkedIds] : [],
+      blocks: Array.isArray(state.editingBlocks) ? state.editingBlocks.map(cloneNotionBlock) : [],
+      fields: {
+        username: DOM.itemUsername ? DOM.itemUsername.value : '',
+        email: DOM.itemEmail ? DOM.itemEmail.value : '',
+        mobile: DOM.itemMobile ? DOM.itemMobile.value : '',
+        password: DOM.itemPassword ? DOM.itemPassword.value : '',
+        totp: DOM.itemTotp ? DOM.itemTotp.value : '',
+        url: DOM.itemUrl ? DOM.itemUrl.value : '',
+        backupCodes: DOM.itemBackupCodes ? DOM.itemBackupCodes.value : '',
+        cardholder: DOM.itemCardholder ? DOM.itemCardholder.value : '',
+        cardnumber: DOM.itemCardnumber ? DOM.itemCardnumber.value : '',
+        exp: DOM.itemExp ? DOM.itemExp.value : '',
+        cvv: DOM.itemCvv ? DOM.itemCvv.value : '',
+        bankname: DOM.itemBankname ? DOM.itemBankname.value : '',
+        accountno: DOM.itemAccountno ? DOM.itemAccountno.value : '',
+        ifsc: DOM.itemIfsc ? DOM.itemIfsc.value : '',
+        pin: DOM.itemPin ? DOM.itemPin.value : '',
+        notes: DOM.itemNotes ? DOM.itemNotes.value : ''
+      },
+      customFields
+    };
+  }
+
+  function applyEditorSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    editorHistoryState.isApplying = true;
+    try {
+      state.editingParentId = snap.parentId || null;
+      if (DOM.itemType && snap.type) DOM.itemType.value = snap.type;
+      if (DOM.itemTitleInput) DOM.itemTitleInput.value = snap.title || '';
+      if (DOM.itemTags) DOM.itemTags.value = snap.tags || '';
+      if (DOM.itemIcon) DOM.itemIcon.value = snap.icon || '';
+      setItemIconValue(snap.icon || '', snap.icon ? '' : 'Auto Icon');
+
+      const f = snap.fields || {};
+      if (DOM.itemUsername) DOM.itemUsername.value = f.username || '';
+      if (DOM.itemEmail) DOM.itemEmail.value = f.email || '';
+      if (DOM.itemMobile) DOM.itemMobile.value = f.mobile || '';
+      if (DOM.itemPassword) DOM.itemPassword.value = f.password || '';
+      if (DOM.itemTotp) DOM.itemTotp.value = f.totp || '';
+      if (DOM.itemUrl) DOM.itemUrl.value = f.url || '';
+      if (DOM.itemBackupCodes) DOM.itemBackupCodes.value = f.backupCodes || '';
+      if (DOM.itemCardholder) DOM.itemCardholder.value = f.cardholder || '';
+      if (DOM.itemCardnumber) DOM.itemCardnumber.value = f.cardnumber || '';
+      if (DOM.itemExp) DOM.itemExp.value = f.exp || '';
+      if (DOM.itemCvv) DOM.itemCvv.value = f.cvv || '';
+      if (DOM.itemBankname) DOM.itemBankname.value = f.bankname || '';
+      if (DOM.itemAccountno) DOM.itemAccountno.value = f.accountno || '';
+      if (DOM.itemIfsc) DOM.itemIfsc.value = f.ifsc || '';
+      if (DOM.itemPin) DOM.itemPin.value = f.pin || '';
+      if (DOM.itemNotes) DOM.itemNotes.value = f.notes || '';
+
+      if (f.password) updateItemPasswordStrength(f.password);
+      else if (DOM.itemStrengthBar) DOM.itemStrengthBar.className = 'strength-bar';
+
+      if (DOM.customFieldsContainer) {
+        DOM.customFieldsContainer.innerHTML = '';
+        (snap.customFields || []).forEach(cf => {
+          DOM.customFieldsContainer.appendChild(createCustomFieldRow(cf.label || '', cf.value || '', !!cf.isSecret));
+        });
+      }
+
+      state.editingLinkedIds = Array.isArray(snap.linkedIds) ? [...snap.linkedIds] : [];
+      renderEditingLinkedChips();
+      renderInlineFormLabels(snap.tags || '');
+      state.activeFieldKeys = new Set(Array.isArray(snap.activeFieldKeys) ? snap.activeFieldKeys : []);
+      state.editingBlocks = Array.isArray(snap.blocks) && snap.blocks.length > 0
+        ? snap.blocks.map(cloneNotionBlock)
+        : (state.activeFieldKeys.size === 0 ? [createNotionBlock('text')] : []);
+
+      applyModularFieldVisibility();
+      renderNotionBlocksEditor();
+      renderEditorBreadcrumbs();
+      editorHistoryState.lastCommittedStr = JSON.stringify(captureEditorSnapshot());
+    } finally {
+      editorHistoryState.isApplying = false;
+    }
+  }
+
+  function updateEditorUndoButtons() {
+    const undoBtn = document.getElementById('btn-editor-undo');
+    const redoBtn = document.getElementById('btn-editor-redo');
+    if (undoBtn) undoBtn.disabled = editorHistoryState.undo.length === 0;
+    if (redoBtn) redoBtn.disabled = editorHistoryState.redo.length === 0;
+  }
+
+  function updateEditorDraftStatusUI(mode) {
+    const badge = document.getElementById('editor-draft-status');
+    if (!badge) return;
+    badge.classList.remove('is-dirty', 'is-saved');
+    if (mode === 'hidden') {
+      badge.classList.add('hidden');
+      badge.textContent = '';
+    } else if (mode === 'dirty') {
+      badge.classList.remove('hidden');
+      badge.classList.add('is-dirty');
+      badge.textContent = 'Unsaved';
+    } else if (mode === 'saved') {
+      badge.classList.remove('hidden');
+      badge.classList.add('is-saved');
+      badge.textContent = 'Draft saved';
+    }
+  }
+
+  function loadAllEditorDrafts() {
+    try {
+      const raw = localStorage.getItem(EDITOR_DRAFT_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveEditorDraftForKey(key, snap) {
+    if (!key || !snap) return;
+    try {
+      const drafts = loadAllEditorDrafts();
+      drafts[key] = { savedAt: Date.now(), snapshot: snap };
+      const keys = Object.keys(drafts);
+      if (keys.length > 15) {
+        keys.sort((a, b) => (drafts[a]?.savedAt || 0) - (drafts[b]?.savedAt || 0));
+        keys.slice(0, keys.length - 15).forEach(k => delete drafts[k]);
+      }
+      localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+      updateEditorDraftStatusUI('saved');
+    } catch (_) {}
+  }
+
+  function clearEditorDraftForKey(key) {
+    if (!key) return;
+    try {
+      const drafts = loadAllEditorDrafts();
+      if (drafts[key]) {
+        delete drafts[key];
+        localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+      }
+    } catch (_) {}
+    editorHistoryState.pendingDraft = null;
+    const banner = document.getElementById('editor-draft-banner');
+    if (banner) banner.classList.add('hidden');
+  }
+
+  function hideEditorDraftBanner() {
+    const banner = document.getElementById('editor-draft-banner');
+    if (banner) banner.classList.add('hidden');
+  }
+
+  function scheduleSaveEditorDraftLocal() {
+    if (editorHistoryState.draftTimer) clearTimeout(editorHistoryState.draftTimer);
+    updateEditorDraftStatusUI('dirty');
+    editorHistoryState.draftTimer = setTimeout(() => {
+      editorHistoryState.draftTimer = null;
+      if (!DOM.viewItemEdit || !DOM.viewItemEdit.classList.contains('active')) return;
+      const snap = captureEditorSnapshot();
+      const hasAnyContent = !!(
+        (snap.title || '').trim() ||
+        (snap.activeFieldKeys && snap.activeFieldKeys.length > 0) ||
+        (snap.blocks || []).some(b => !isEmptyNotionBlock(b))
+      );
+      if (hasAnyContent) {
+        saveEditorDraftForKey(editorHistoryState.draftKey, snap);
+      }
+    }, 550);
+  }
+
+  function commitEditorStableSnapshot() {
+    if (editorHistoryState.isApplying) return;
+    editorHistoryState.lastCommittedStr = JSON.stringify(captureEditorSnapshot());
+    updateEditorUndoButtons();
+    scheduleSaveEditorDraftLocal();
+  }
+
+  function pushEditorUndoSnapshot() {
+    if (editorHistoryState.isApplying) return;
+    const str = JSON.stringify(captureEditorSnapshot());
+    if (editorHistoryState.undo[editorHistoryState.undo.length - 1] !== str) {
+      editorHistoryState.undo.push(str);
+      if (editorHistoryState.undo.length > editorHistoryState.max) {
+        editorHistoryState.undo.shift();
+      }
+      editorHistoryState.redo = [];
+    }
+    updateEditorUndoButtons();
+  }
+  window.pushEditorUndoSnapshot = pushEditorUndoSnapshot;
+
+  function scheduleEditorTypingSnapshot() {
+    if (editorHistoryState.isApplying) return;
+    if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
+    editorHistoryState.typingTimer = setTimeout(() => {
+      editorHistoryState.typingTimer = null;
+      const currentStr = JSON.stringify(captureEditorSnapshot());
+      if (editorHistoryState.lastCommittedStr && currentStr !== editorHistoryState.lastCommittedStr) {
+        if (editorHistoryState.undo[editorHistoryState.undo.length - 1] !== editorHistoryState.lastCommittedStr) {
+          editorHistoryState.undo.push(editorHistoryState.lastCommittedStr);
+          if (editorHistoryState.undo.length > editorHistoryState.max) {
+            editorHistoryState.undo.shift();
+          }
+          editorHistoryState.redo = [];
+        }
+        editorHistoryState.lastCommittedStr = currentStr;
+        updateEditorUndoButtons();
+      }
+    }, 500);
+    scheduleSaveEditorDraftLocal();
+  }
+
+  function undoEditorChange() {
+    if (editorHistoryState.typingTimer) {
+      clearTimeout(editorHistoryState.typingTimer);
+      editorHistoryState.typingTimer = null;
+    }
+    if (editorHistoryState.undo.length === 0) return false;
+    const currentStr = JSON.stringify(captureEditorSnapshot());
+    const prevStr = editorHistoryState.undo.pop();
+    editorHistoryState.redo.push(currentStr);
+    try {
+      applyEditorSnapshot(JSON.parse(prevStr));
+      updateEditorUndoButtons();
+      scheduleSaveEditorDraftLocal();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function redoEditorChange() {
+    if (editorHistoryState.redo.length === 0) return false;
+    const currentStr = JSON.stringify(captureEditorSnapshot());
+    const nextStr = editorHistoryState.redo.pop();
+    editorHistoryState.undo.push(currentStr);
+    try {
+      applyEditorSnapshot(JSON.parse(nextStr));
+      updateEditorUndoButtons();
+      scheduleSaveEditorDraftLocal();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function resetEditorHistory(draftKey, baselineUpdatedAt = 0) {
+    if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
+    if (editorHistoryState.draftTimer) clearTimeout(editorHistoryState.draftTimer);
+    editorHistoryState.draftKey = draftKey || 'new';
+    editorHistoryState.undo = [];
+    editorHistoryState.redo = [];
+    editorHistoryState.typingTimer = null;
+    editorHistoryState.draftTimer = null;
+    editorHistoryState.pendingDraft = null;
+    editorHistoryState.lastCommittedStr = JSON.stringify(captureEditorSnapshot());
+    updateEditorUndoButtons();
+    updateEditorDraftStatusUI('hidden');
+    hideEditorDraftBanner();
+
+    const drafts = loadAllEditorDrafts();
+    const candidate = drafts[editorHistoryState.draftKey];
+    if (candidate && candidate.snapshot && candidate.savedAt > baselineUpdatedAt) {
+      const baselineStr = editorHistoryState.lastCommittedStr;
+      if (JSON.stringify(candidate.snapshot) !== baselineStr) {
+        editorHistoryState.pendingDraft = candidate;
+        const banner = document.getElementById('editor-draft-banner');
+        const timeEl = document.getElementById('editor-draft-banner-time');
+        if (timeEl) timeEl.textContent = `(${formatRelativeAgeLabel(candidate.savedAt)})`;
+        if (banner) banner.classList.remove('hidden');
+      }
+    }
+  }
+
   // --- ITEM CRUD & MODAL ---
-  function openAddModal(opts = {}) {
+  function openAddModal(rawOpts = {}) {
     if (!DOM.viewItemEdit) return;
+    const opts = (rawOpts && typeof rawOpts === 'object' && !(rawOpts instanceof Event)) ? rawOpts : {};
     if (!opts.skipHistoryPush) {
       pushNavSnapshot();
     }
     populateItemTypeDropdown();
-    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'New Page';
+    state.editingParentId = opts.parentId || null;
+    if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = opts.parentId ? 'New Sub-page' : 'New Page';
     if (DOM.itemId) DOM.itemId.value = '';
     if (DOM.itemForm) DOM.itemForm.reset();
 
-    let defaultType = 'login';
-    if (state.currentCategory && !['all', 'favorite', 'archive', 'trash'].includes(state.currentCategory)) {
+    let defaultType = opts.defaultType || 'login';
+    if (!opts.defaultType && state.currentCategory && !['all', 'favorite', 'archive', 'trash'].includes(state.currentCategory)) {
       defaultType = state.currentCategory;
     }
 
@@ -6965,6 +7960,8 @@
     state.editingBlocks = [createNotionBlock('text')];
     applyModularFieldVisibility();
     renderNotionBlocksEditor();
+    renderEditorBreadcrumbs();
+    resetEditorHistory(opts.parentId ? ('new:' + opts.parentId) : 'new', 0);
 
     switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
     if (DOM.itemTitleInput && window.innerWidth > 992) {
@@ -6979,6 +7976,7 @@
       pushNavSnapshot();
     }
     populateItemTypeDropdown();
+    state.editingParentId = item.parentId || null;
     if (DOM.modalItemTitle) DOM.modalItemTitle.textContent = 'Edit Page';
     if (DOM.itemId) DOM.itemId.value = item.id;
     if (DOM.itemType) DOM.itemType.value = item.type || 'login';
@@ -7051,6 +8049,8 @@
 
     applyModularFieldVisibility();
     renderNotionBlocksEditor();
+    renderEditorBreadcrumbs();
+    resetEditorHistory(String(item.id), getTimeVal(item.updatedAt || item.createdAt));
 
     switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
   }
@@ -7102,10 +8102,16 @@
     }
 
     const existingEditItem = id ? state.vaultItems.find(i => String(i.id) === String(id)) : null;
+    const itemIdToSave = existingEditItem ? existingEditItem.id : (id || ('item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6)));
+    const safeParentId = (state.editingParentId && String(state.editingParentId) !== String(itemIdToSave))
+      ? state.editingParentId
+      : null;
+
     const itemData = {
-      id: existingEditItem ? existingEditItem.id : (id || ('item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6))),
+      id: itemIdToSave,
       type: type,
       title: title,
+      parentId: safeParentId,
       username: DOM.itemUsername ? DOM.itemUsername.value.trim() : '',
       email: DOM.itemEmail ? DOM.itemEmail.value.trim() : '',
       mobile: DOM.itemMobile ? DOM.itemMobile.value.trim() : '',
@@ -7178,6 +8184,50 @@
       state.vaultItems.unshift(itemData);
     }
 
+    // Materialize or sync any subpage blocks attached to this item
+    const nowSubTs = Date.now();
+    (itemData.blocks || []).forEach(blk => {
+      if (blk && blk.type === 'subpage') {
+        const subTitle = (blk.title || '').trim();
+        let child = blk.targetId
+          ? state.vaultItems.find(v => String(v.id) === String(blk.targetId) && !v.deleted)
+          : null;
+        if (!child && subTitle) {
+          const childId = 'item_' + nowSubTs + '_' + Math.random().toString(36).substr(2, 6);
+          child = {
+            id: childId,
+            type: itemData.type || 'login',
+            title: subTitle,
+            parentId: itemData.id,
+            username: '', email: '', mobile: '', password: '', totp: '', url: '', backupCodes: '',
+            cardholder: '', cardnumber: '', exp: '', cvv: '', bankname: '', accountno: '', ifsc: '', pin: '', notes: '',
+            tags: [],
+            icon: '',
+            customFields: [],
+            blocks: [createNotionBlock('text')],
+            linkedIds: [],
+            favorite: false,
+            archived: false,
+            deleted: false,
+            orderIndex: -nowSubTs,
+            createdAt: nowSubTs,
+            updatedAt: nowSubTs,
+            passwordUpdatedAt: nowSubTs,
+            passwordHistory: [],
+            editHistory: [{ date: nowSubTs, action: 'Created as Sub-page', fields: [] }]
+          };
+          blk.targetId = childId;
+          state.vaultItems.unshift(child);
+        } else if (child) {
+          child.parentId = itemData.id;
+          if (subTitle && subTitle !== child.title) {
+            child.title = subTitle;
+            child.updatedAt = nowSubTs;
+          }
+        }
+      }
+    });
+
     await renderVault();
     if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
 
@@ -7197,6 +8247,12 @@
         switchView(DOM.viewVault);
       }
     }
+    if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
+    if (editorHistoryState.draftTimer) clearTimeout(editorHistoryState.draftTimer);
+    clearEditorDraftForKey(editorHistoryState.draftKey);
+    clearEditorDraftForKey(String(itemData.id));
+    updateEditorDraftStatusUI('hidden');
+
     closeModal();
     await saveVaultToGitHub();
   }
@@ -7233,12 +8289,19 @@
       customFields: Array.isArray(orig.customFields)
         ? orig.customFields.map(cf => ({ label: cf.label || '', value: cf.value || '', isSecret: !!cf.isSecret }))
         : [],
-      blocks: Array.isArray(orig.blocks) ? orig.blocks.map(cloneNotionBlock) : [],
+      blocks: Array.isArray(orig.blocks)
+        ? orig.blocks.map(b => {
+            const c = cloneNotionBlock(b);
+            if (c.type === 'subpage') c.targetId = null;
+            return c;
+          })
+        : [],
       linkedIds: Array.isArray(orig.linkedIds) ? [...orig.linkedIds] : [],
       favorite: false,
       archived: false,
       deleted: false,
       passwordHistory: [],
+      editHistory: [{ date: now, action: 'Duplicated', fields: [] }],
       createdAt: now,
       updatedAt: now,
       passwordUpdatedAt: now
@@ -7355,6 +8418,11 @@
 
   async function deleteItem(id) {
     if (confirm('Are you sure you want to delete this vault item?')) {
+      state.vaultItems.forEach(i => {
+        if (i.parentId && String(i.parentId) === String(id)) {
+          i.parentId = null;
+        }
+      });
       state.vaultItems = state.vaultItems.filter(i => String(i.id) !== String(id));
       await renderVault();
       if (DOM.viewAuth && DOM.viewAuth.classList.contains('active')) render2FAAuthenticatorView();
@@ -8262,6 +9330,10 @@
     const btnItemEditCancel = document.getElementById('btn-item-edit-cancel');
     if (btnItemEditCancel) {
       btnItemEditCancel.addEventListener('click', () => {
+        if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
+        if (editorHistoryState.draftTimer) clearTimeout(editorHistoryState.draftTimer);
+        clearEditorDraftForKey(editorHistoryState.draftKey);
+        updateEditorDraftStatusUI('hidden');
         navigateBack();
       });
     }
@@ -8991,6 +10063,11 @@
     }
 
     if (DOM.itemTitleInput) {
+      DOM.itemTitleInput.addEventListener('input', () => {
+        updateBlankCanvasHint();
+        renderEditorBreadcrumbs();
+        scheduleEditorTypingSnapshot();
+      });
       DOM.itemTitleInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -9003,7 +10080,40 @@
       });
     }
 
+    if (DOM.itemType) {
+      DOM.itemType.addEventListener('change', () => {
+        renderEditorBreadcrumbs();
+        scheduleEditorTypingSnapshot();
+      });
+    }
+
+    document.querySelectorAll('#notion-template-bar .notion-template-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tplId = btn.dataset.templateId;
+        if (tplId) applyNotionTemplate(tplId);
+      });
+    });
+
+    document.getElementById('btn-editor-undo')?.addEventListener('click', () => undoEditorChange());
+    document.getElementById('btn-editor-redo')?.addEventListener('click', () => redoEditorChange());
+    document.getElementById('btn-restore-editor-draft')?.addEventListener('click', () => {
+      if (!editorHistoryState.pendingDraft || !editorHistoryState.pendingDraft.snapshot) return;
+      pushEditorUndoSnapshot();
+      applyEditorSnapshot(editorHistoryState.pendingDraft.snapshot);
+      hideEditorDraftBanner();
+      updateEditorDraftStatusUI('saved');
+      showToast('Unsaved local draft restored', 'info');
+    });
+    document.getElementById('btn-discard-editor-draft')?.addEventListener('click', () => {
+      clearEditorDraftForKey(editorHistoryState.draftKey);
+      updateEditorDraftStatusUI('hidden');
+      showToast('Local draft discarded', 'info');
+    });
+
     if (DOM.itemForm) {
+      DOM.itemForm.addEventListener('input', () => {
+        scheduleEditorTypingSnapshot();
+      });
       DOM.itemForm.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
         const target = e.target;
@@ -9494,22 +10604,32 @@
       });
     }
 
+    function applyVaultViewMode(mode) {
+      const valid = (mode === 'list' || mode === 'table' || mode === 'grid') ? mode : 'grid';
+      state.currentViewMode = valid;
+      sessionStorage.setItem('cipher_view_mode', valid);
+      if (DOM.btnViewGrid) DOM.btnViewGrid.classList.toggle('active', valid === 'grid');
+      if (DOM.btnViewList) DOM.btnViewList.classList.toggle('active', valid === 'list');
+      if (DOM.btnViewTable) DOM.btnViewTable.classList.toggle('active', valid === 'table');
+    }
+
     if (DOM.btnViewGrid) {
       DOM.btnViewGrid.addEventListener('click', async () => {
-        state.currentViewMode = 'grid';
-        sessionStorage.setItem('cipher_view_mode', 'grid');
-        DOM.btnViewGrid.classList.add('active');
-        if (DOM.btnViewList) DOM.btnViewList.classList.remove('active');
+        applyVaultViewMode('grid');
         await renderVault();
       });
     }
 
     if (DOM.btnViewList) {
       DOM.btnViewList.addEventListener('click', async () => {
-        state.currentViewMode = 'list';
-        sessionStorage.setItem('cipher_view_mode', 'list');
-        DOM.btnViewList.classList.add('active');
-        if (DOM.btnViewGrid) DOM.btnViewGrid.classList.remove('active');
+        applyVaultViewMode('list');
+        await renderVault();
+      });
+    }
+
+    if (DOM.btnViewTable) {
+      DOM.btnViewTable.addEventListener('click', async () => {
+        applyVaultViewMode('table');
         await renderVault();
       });
     }
@@ -9653,6 +10773,24 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && DOM.viewItemEdit && DOM.viewItemEdit.classList.contains('active')) {
+        const keyLower = e.key.toLowerCase();
+        if (keyLower === 'z' && !e.shiftKey) {
+          const ae = document.activeElement;
+          const isEditingTextField = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.disabled && !ae.readOnly;
+          if (!isEditingTextField || (editorHistoryState.undo.length > 0 && !editorHistoryState.typingTimer)) {
+            if (undoEditorChange()) {
+              e.preventDefault();
+              return;
+            }
+          }
+        } else if ((keyLower === 'z' && e.shiftKey) || keyLower === 'y') {
+          if (redoEditorChange()) {
+            e.preventDefault();
+            return;
+          }
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (cmdPaletteState.isOpen) {
@@ -10112,10 +11250,11 @@
     const { hasPendingSync = false } = options;
 
     const savedViewMode = sessionStorage.getItem('cipher_view_mode');
-    if (savedViewMode === 'list' || savedViewMode === 'grid') {
+    if (savedViewMode === 'list' || savedViewMode === 'table' || savedViewMode === 'grid') {
       state.currentViewMode = savedViewMode;
       if (DOM.btnViewGrid) DOM.btnViewGrid.classList.toggle('active', savedViewMode === 'grid');
       if (DOM.btnViewList) DOM.btnViewList.classList.toggle('active', savedViewMode === 'list');
+      if (DOM.btnViewTable) DOM.btnViewTable.classList.toggle('active', savedViewMode === 'table');
     }
 
     const savedSort = sessionStorage.getItem('cipher_sort_by');
