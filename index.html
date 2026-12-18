@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612181400">
+  <link rel="stylesheet" href="styles.css?v=202612181415">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -229,10 +229,10 @@
           </div>
           <span class="brand-name">PantherNote</span>
         </button>
-        <button id="mobile-menu-close" class="btn-icon mobile-only">
+        <button type="button" id="mobile-menu-close" class="btn-icon mobile-only" title="Close Sidebar" aria-label="Close Sidebar">
           <i class="fa-solid fa-xmark"></i>
         </button>
-        <button id="desktop-sidebar-close" class="btn-icon hide-mobile" title="Close Sidebar" style="font-size:0.9rem; color:var(--text-muted);">
+        <button type="button" id="desktop-sidebar-close" class="btn-icon hide-mobile" title="Close Sidebar" style="font-size:0.9rem; color:var(--text-muted);">
           <i class="fa-solid fa-angles-left"></i>
         </button>
       </div>
@@ -1257,7 +1257,7 @@
                       <button type="button" id="btn-manual-sync" class="btn btn-outline gh-sync-btn" style="border-color: rgba(16,185,129,0.4); color: #10b981;">
                         <i class="fa-solid fa-rotate"></i> Sync Now 🔄
                       </button>
-                      <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" class="btn btn-outline gh-sync-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
+                      <a id="db-repo-link" href="https://github.com/sachinmandawi/panthernote-db" target="_blank" rel="noopener noreferrer" class="btn btn-outline gh-sync-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:0.4rem; color:var(--text-light);">
                         <span>View Private Repo</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;"></i>
                       </a>
                       <button type="button" id="btn-disconnect-gh" class="btn btn-outline text-danger-hover gh-sync-btn" style="border-color: rgba(239,68,68,0.4); color: #ef4444;">
@@ -1284,7 +1284,7 @@
                     </div>
                     <div style="margin-top:0.65rem; font-size:0.78rem; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
                       <span>Tokens are stored strictly on your local device.</span>
-                      <a href="https://github.com/settings/tokens/new?description=PantherNote+Vault+Sync&scopes=repo" target="_blank" style="color:var(--accent-purple); text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
+                      <a href="https://github.com/settings/tokens/new?description=PantherNote+Vault+Sync&scopes=repo" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple); text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
                         <span>Generate GitHub Token with 'repo' scope</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i>
                       </a>
                     </div>
@@ -1448,13 +1448,13 @@
 
               <!-- ACTION BUTTONS (Direct Gmail Web Compose & GitHub) -->
               <div class="developer-actions">
-                <a href="https://mail.google.com/mail/?view=cm&fs=1&to=sachinmandawi@gmail.com&su=PantherNote%20Support%20%26%20Feedback" class="btn btn-primary glow-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600;" target="_blank">
+                <a href="https://mail.google.com/mail/?view=cm&fs=1&to=sachinmandawi@gmail.com&su=PantherNote%20Support%20%26%20Feedback" class="btn btn-primary glow-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600;" target="_blank" rel="noopener noreferrer">
                   <i class="fa-solid fa-envelope"></i> Contact via Gmail
                 </a>
-                <a href="https://github.com/sachinmandawi" target="_blank" class="btn btn-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600; color: #f8fafc; border-color: rgba(255,255,255,0.25);">
+                <a href="https://github.com/sachinmandawi" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600; color: #f8fafc; border-color: rgba(255,255,255,0.25);">
                   <i class="fa-brands fa-github"></i> GitHub Profile
                 </a>
-                <a href="https://github.com/sachinmandawi/panthernote" target="_blank" class="btn btn-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600; color: #a78bfa; border-color: rgba(139,92,246,0.4);">
+                <a href="https://github.com/sachinmandawi/panthernote" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.8rem 1.45rem; font-weight: 600; color: #a78bfa; border-color: rgba(139,92,246,0.4);">
                   <i class="fa-solid fa-code-branch"></i> GitHub Repo
                 </a>
               </div>
@@ -1629,7 +1629,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612181400"></script>
+  <script src="app.js?v=202612181415"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(12, 12, 12, 0.74); backdrop-filter: none;">

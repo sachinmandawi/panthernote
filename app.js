@@ -5411,12 +5411,14 @@
 
     if (!state.customCategories) state.customCategories = [];
 
+    const nowCatTs = Date.now();
     const newCat = {
-      id: 'cat_' + Date.now(),
+      id: 'cat_' + nowCatTs,
       name,
       icon,
       color,
-      createdAt: new Date().toISOString()
+      createdAt: nowCatTs,
+      updatedAt: nowCatTs
     };
 
     state.customCategories.push(newCat);
@@ -5424,6 +5426,7 @@
 
     showToast(`Category "${name}" created!`, 'success');
     renderVault();
+    populateItemTypeDropdown();
     await saveVaultToGitHub();
   }
 
@@ -5540,7 +5543,11 @@
       delete state.customOrders[catId];
     }
 
-    if (state.currentCategory === catId) state.currentCategory = 'all';
+    if (state.currentCategory === catId) {
+      state.currentCategory = 'all';
+      sessionStorage.setItem('cipher_active_category', 'all');
+      setSidebarActiveForState('view-vault');
+    }
 
     await saveVaultToGitHub();
     renderVault();
@@ -5833,10 +5840,12 @@
             cat.name = newName;
             cat.icon = newIcon;
             cat.color = newColor;
+            cat.updatedAt = Date.now();
 
             showToast('Category updated', 'success');
             if (menuDropdown) menuDropdown.classList.add('hidden');
             renderVault();
+            populateItemTypeDropdown();
             await saveVaultToGitHub();
           }
         });
@@ -9020,7 +9029,8 @@
     for (const key in item) {
       const val = item[key];
       if (val !== '' && val !== null && val !== undefined &&
-          key !== 'id' && key !== 'passwordHistory' && key !== 'linkedIds' &&
+          key !== 'id' && key !== 'passwordHistory' && key !== 'editHistory' &&
+          key !== 'parentId' && key !== 'linkedIds' &&
           key !== 'favorite' && key !== 'deleted' && key !== 'archived' && 
           key !== 'orderIndex' && key !== 'createdAt' && key !== 'passwordUpdatedAt') {
         if (Array.isArray(val) && val.length === 0) continue;
@@ -9095,7 +9105,8 @@
     reader.onload = async function (e) {
       const content = e.target.result;
       try {
-        if (file.name.endsWith('.json')) {
+        const lowerName = (file.name || '').toLowerCase();
+        if (lowerName.endsWith('.json')) {
           const imported = JSON.parse(content);
           let decItems = [];
           let decCategories = [];
@@ -9191,9 +9202,11 @@
 
           saveLocalData();
           await renderVault();
+          populateItemTypeDropdown();
           await syncVaultToGitHub(true);
           showToast(`🎉 Successfully imported ${newItemsToAdd.length} items from database!`, 'success');
-        } else if (file.name.endsWith('.csv')) {
+        } else if (lowerName.endsWith('.csv')) {
+          if (!Array.isArray(state.vaultItems)) state.vaultItems = [];
           const rows = parseCsvRows(content);
           let count = 0;
           const nowTs = Date.now();
@@ -9465,10 +9478,11 @@
 
     if (btnLogoutStep) {
       btnLogoutStep.addEventListener('click', () => {
-        window.open('https://github.com/logout', '_blank');
+        window.open('https://github.com/logout', '_blank', 'noopener,noreferrer');
         btnLogoutStep.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> Step 1 Opened (Sign out done? Proceed to Step 2)';
         if (btnAuthStep) {
-          btnAuthStep.style.boxShadow = '0 0 20px rgba(139, 92, 246, 0.6)';
+          btnAuthStep.style.borderColor = 'var(--accent-purple)';
+          btnAuthStep.style.boxShadow = 'none';
         }
       });
     }
@@ -9480,6 +9494,7 @@
         localStorage.removeItem('cipher_offline_vault');
         localStorage.removeItem('cipher_offline_sha');
         localStorage.removeItem('cipher_active_pass');
+        localStorage.removeItem(EDITOR_DRAFT_STORAGE_KEY);
         sessionStorage.removeItem('cipher_active_pass');
         sessionStorage.setItem('cipher_ui_state', 'login');
 
@@ -10734,11 +10749,13 @@
 
     if (DOM.btnModalGen) {
       DOM.btnModalGen.addEventListener('click', () => {
+        pushEditorUndoSnapshot();
         const pass = Generator.generate({
           length: 20, uppercase: true, lowercase: true, numbers: true, symbols: true
         });
         if (DOM.itemPassword) DOM.itemPassword.value = pass;
         updateItemPasswordStrength(pass);
+        commitEditorStableSnapshot();
         showToast('Generated strong password!', 'info');
       });
     }
@@ -10753,6 +10770,7 @@
       DOM.btnTriggerImport.addEventListener('click', () => DOM.importFileInput.click());
       DOM.importFileInput.addEventListener('change', (e) => {
         if (e.target.files[0]) handleImportFile(e.target.files[0]);
+        e.target.value = '';
       });
     }
 
