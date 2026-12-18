@@ -603,7 +603,9 @@
   if (DOM.btnAddCustomField) {
     DOM.btnAddCustomField.addEventListener('click', () => {
       if (DOM.customFieldsContainer) {
+        if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
         DOM.customFieldsContainer.appendChild(createCustomFieldRow());
+        if (typeof commitEditorStableSnapshot === 'function') commitEditorStableSnapshot();
       }
     });
   }
@@ -612,14 +614,18 @@
     DOM.customFieldsContainer.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('.remove-cf');
       if (removeBtn) {
+        if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
         removeBtn.closest('.custom-field-row').remove();
+        if (typeof commitEditorStableSnapshot === 'function') commitEditorStableSnapshot();
       }
     });
     DOM.customFieldsContainer.addEventListener('change', (e) => {
       if (e.target.classList.contains('cf-secret')) {
+        if (typeof pushEditorUndoSnapshot === 'function') pushEditorUndoSnapshot();
         const row = e.target.closest('.custom-field-row');
         const valInput = row.querySelector('.cf-value');
         valInput.type = e.target.checked ? 'password' : 'text';
+        if (typeof commitEditorStableSnapshot === 'function') commitEditorStableSnapshot();
       }
     });
   }
@@ -1823,6 +1829,19 @@
   }
 
   function lockVault() {
+    if (typeof editorHistoryState !== 'undefined') {
+      if (editorHistoryState.typingTimer) {
+        clearTimeout(editorHistoryState.typingTimer);
+        editorHistoryState.typingTimer = null;
+      }
+      if (editorHistoryState.draftTimer) {
+        clearTimeout(editorHistoryState.draftTimer);
+        editorHistoryState.draftTimer = null;
+      }
+      editorHistoryState.pendingDraft = null;
+      if (typeof updateEditorDraftStatusUI === 'function') updateEditorDraftStatusUI('hidden');
+      if (typeof hideEditorDraftBanner === 'function') hideEditorDraftBanner();
+    }
     state.masterKey = null;
     state.vaultItems = [];
     localStorage.removeItem('cipher_active_pass');
@@ -3165,6 +3184,7 @@
     navEl.classList.remove('hidden');
 
     navEl.querySelector('[data-ed-crumb-vault]')?.addEventListener('click', () => {
+      flushEditorDraftNow();
       state.currentCategory = 'all';
       state.selectedTag = null;
       sessionStorage.setItem('cipher_active_category', 'all');
@@ -3175,6 +3195,7 @@
     });
 
     navEl.querySelector('[data-ed-crumb-cat]')?.addEventListener('click', () => {
+      flushEditorDraftNow();
       state.currentCategory = catKey;
       state.selectedTag = null;
       sessionStorage.setItem('cipher_active_category', catKey);
@@ -3187,14 +3208,17 @@
     navEl.querySelectorAll('[data-ed-crumb-item]').forEach(btn => {
       btn.addEventListener('click', () => {
         const targetId = btn.dataset.edCrumbItem;
-        if (targetId) openPreviewModal(targetId);
+        if (targetId) {
+          flushEditorDraftNow();
+          openPreviewModal(targetId);
+        }
       });
     });
   }
 
   // --- PREVIEW LOGIC (Inline Detail View) ---
   async function openPreviewModal(id, opts = {}) {
-    const item = state.vaultItems.find(i => i.id === id);
+    const item = state.vaultItems.find(i => String(i.id) === String(id));
     if (!item) return;
 
     if (!opts.skipHistoryPush) {
@@ -3205,10 +3229,10 @@
       state.previewHistory = opts.restorePreviewHistory.map(h => ({ ...h }));
     } else if (!opts.pushHistory && !opts.fromBack) {
       state.previewHistory = [];
-    } else if (opts.pushHistory && state.currentPreviewId && state.currentPreviewId !== item.id) {
-      const prevItem = state.vaultItems.find(i => i.id === state.currentPreviewId);
+    } else if (opts.pushHistory && state.currentPreviewId && String(state.currentPreviewId) !== String(item.id)) {
+      const prevItem = state.vaultItems.find(i => String(i.id) === String(state.currentPreviewId));
       if (prevItem) {
-        const existingIdx = state.previewHistory.findIndex(h => h.id === prevItem.id);
+        const existingIdx = state.previewHistory.findIndex(h => String(h.id) === String(prevItem.id));
         if (existingIdx !== -1) {
           state.previewHistory = state.previewHistory.slice(0, existingIdx);
         }
@@ -5921,9 +5945,11 @@
     container.querySelectorAll('.linked-chip-remove').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        pushEditorUndoSnapshot();
         const remId = btn.dataset.removeId;
         state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(remId));
         renderEditingLinkedChips();
+        commitEditorStableSnapshot();
         const pop = document.getElementById('linked-item-popover');
         if (pop && !pop.classList.contains('hidden')) {
           const searchEl = document.getElementById('linked-item-search');
@@ -5973,6 +5999,7 @@
     listEl.querySelectorAll('[data-pick-id]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        pushEditorUndoSnapshot();
         const pid = btn.dataset.pickId;
         if (state.editingLinkedIds.some(id => String(id) === String(pid))) {
           state.editingLinkedIds = state.editingLinkedIds.filter(id => String(id) !== String(pid));
@@ -5982,6 +6009,7 @@
         renderEditingLinkedChips();
         const searchEl = document.getElementById('linked-item-search');
         renderLinkedItemOptions(searchEl ? searchEl.value : '');
+        commitEditorStableSnapshot();
       });
     });
   }
@@ -7429,7 +7457,10 @@
       row.querySelector('[data-action="open-subpage"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         const tid = e.currentTarget.dataset.targetId;
-        if (tid) openPreviewModal(tid, { pushHistory: true });
+        if (tid) {
+          flushEditorDraftNow();
+          openPreviewModal(tid, { pushHistory: true });
+        }
       });
 
       row.querySelector('[data-action="toggle-check"]')?.addEventListener('click', () => {
@@ -7768,11 +7799,16 @@
     }
   }
 
-  function saveEditorDraftForKey(key, snap) {
+  async function saveEditorDraftForKey(key, snap) {
     if (!key || !snap) return;
     try {
       const drafts = loadAllEditorDrafts();
-      drafts[key] = { savedAt: Date.now(), snapshot: snap };
+      if (state.masterKey) {
+        const enc = await CryptoEngine.encryptData(snap, state.masterKey);
+        drafts[key] = { savedAt: Date.now(), encSnapshot: enc };
+      } else {
+        drafts[key] = { savedAt: Date.now(), snapshot: snap };
+      }
       const keys = Object.keys(drafts);
       if (keys.length > 15) {
         keys.sort((a, b) => (drafts[a]?.savedAt || 0) - (drafts[b]?.savedAt || 0));
@@ -7781,6 +7817,23 @@
       localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(drafts));
       updateEditorDraftStatusUI('saved');
     } catch (_) {}
+  }
+
+  function flushEditorDraftNow() {
+    if (editorHistoryState.draftTimer) {
+      clearTimeout(editorHistoryState.draftTimer);
+      editorHistoryState.draftTimer = null;
+    }
+    if (!DOM.viewItemEdit || !DOM.viewItemEdit.classList.contains('active')) return;
+    const snap = captureEditorSnapshot();
+    const hasAnyContent = !!(
+      (snap.title || '').trim() ||
+      (snap.activeFieldKeys && snap.activeFieldKeys.length > 0) ||
+      (snap.blocks || []).some(b => !isEmptyNotionBlock(b))
+    );
+    if (hasAnyContent) {
+      saveEditorDraftForKey(editorHistoryState.draftKey, snap);
+    }
   }
 
   function clearEditorDraftForKey(key) {
@@ -7896,10 +7949,11 @@
     }
   }
 
-  function resetEditorHistory(draftKey, baselineUpdatedAt = 0) {
+  async function resetEditorHistory(draftKey, baselineUpdatedAt = 0) {
     if (editorHistoryState.typingTimer) clearTimeout(editorHistoryState.typingTimer);
     if (editorHistoryState.draftTimer) clearTimeout(editorHistoryState.draftTimer);
-    editorHistoryState.draftKey = draftKey || 'new';
+    const activeKey = draftKey || 'new';
+    editorHistoryState.draftKey = activeKey;
     editorHistoryState.undo = [];
     editorHistoryState.redo = [];
     editorHistoryState.typingTimer = null;
@@ -7911,11 +7965,22 @@
     hideEditorDraftBanner();
 
     const drafts = loadAllEditorDrafts();
-    const candidate = drafts[editorHistoryState.draftKey];
-    if (candidate && candidate.snapshot && candidate.savedAt > baselineUpdatedAt) {
+    const candidate = drafts[activeKey];
+    if (candidate && candidate.savedAt > baselineUpdatedAt) {
+      let decodedSnap = null;
+      try {
+        if (candidate.encSnapshot && state.masterKey) {
+          decodedSnap = await CryptoEngine.decryptData(candidate.encSnapshot, state.masterKey);
+        } else if (candidate.snapshot && !candidate.encSnapshot) {
+          decodedSnap = candidate.snapshot;
+        }
+      } catch (_) {
+        decodedSnap = null;
+      }
+      if (!decodedSnap || editorHistoryState.draftKey !== activeKey) return;
       const baselineStr = editorHistoryState.lastCommittedStr;
-      if (JSON.stringify(candidate.snapshot) !== baselineStr) {
-        editorHistoryState.pendingDraft = candidate;
+      if (JSON.stringify(decodedSnap) !== baselineStr) {
+        editorHistoryState.pendingDraft = { savedAt: candidate.savedAt, snapshot: decodedSnap };
         const banner = document.getElementById('editor-draft-banner');
         const timeEl = document.getElementById('editor-draft-banner-time');
         if (timeEl) timeEl.textContent = `(${formatRelativeAgeLabel(candidate.savedAt)})`;
@@ -8782,6 +8847,7 @@
         const tagsInput = document.getElementById('item-tags');
         if (!tagsInput) return;
 
+        pushEditorUndoSnapshot();
         let currentInputTags = tagsInput.value.split(/[,#\s]+/).map(t => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean);
         if (isAssigned) {
           currentInputTags = currentInputTags.filter(t => t !== tag);
@@ -8791,6 +8857,7 @@
 
         tagsInput.value = currentInputTags.map(t => `#${t}`).join(', ');
         renderInlineFormLabels(currentInputTags);
+        commitEditorStableSnapshot();
       });
 
       container.appendChild(btn);
@@ -9175,6 +9242,7 @@
       localStorage.removeItem('cipher_outdated_days');
       localStorage.removeItem('cipher_outdated_days_updated_at');
       localStorage.removeItem('cipher_vault_epoch');
+      localStorage.removeItem(EDITOR_DRAFT_STORAGE_KEY);
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
@@ -9257,6 +9325,7 @@
       localStorage.removeItem('cipher_outdated_days');
       localStorage.removeItem('cipher_outdated_days_updated_at');
       localStorage.setItem('cipher_vault_epoch', String(purgeEpoch));
+      localStorage.removeItem(EDITOR_DRAFT_STORAGE_KEY);
       state.vaultItems = [];
       state.customCategories = [];
       state.customOrders = {};
@@ -11060,7 +11129,7 @@
     setSidebarActiveForState(prevSnap.viewId);
 
     if (prevSnap.viewId === 'view-preview' && prevSnap.previewId) {
-      const exists = state.vaultItems.find(i => i.id === prevSnap.previewId);
+      const exists = state.vaultItems.find(i => String(i.id) === String(prevSnap.previewId));
       if (exists) {
         await openPreviewModal(prevSnap.previewId, {
           skipHistoryPush: true,
@@ -11757,7 +11826,7 @@
       }
       
       document.getElementById('btn-shared-go-home')?.addEventListener('click', () => {
-        window.location.href = window.location.href.split('?')[0].split('#')[0];
+        window.location.replace(window.location.href.split('?')[0].split('#')[0]);
       });
       
       return;
@@ -11801,7 +11870,8 @@
     try {
       const localData = localStorage.getItem('cipher_local_vault_items');
       if (localData) {
-        state.vaultItems = JSON.parse(localData);
+        const parsedLocal = JSON.parse(localData);
+        state.vaultItems = Array.isArray(parsedLocal) ? parsedLocal.filter(Boolean).map(normalizeSyncItem) : [];
       } else {
         const offlineVault = localStorage.getItem('cipher_offline_vault');
         if (offlineVault) {
