@@ -633,11 +633,17 @@
 
   // --- MOBILE DRAWER HANDLERS ---
   function openMobileMenu() {
+    if (window.innerWidth <= 992 && DOM.app) {
+      DOM.app.classList.remove('sidebar-collapsed');
+    }
     if (DOM.sidebar) DOM.sidebar.classList.add('mobile-open');
     if (DOM.mobileBackdrop) DOM.mobileBackdrop.classList.add('active');
   }
 
   function closeMobileMenu() {
+    if (DOM.sidebar && document.activeElement && DOM.sidebar.contains(document.activeElement)) {
+      if (typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    }
     if (DOM.sidebar) DOM.sidebar.classList.remove('mobile-open');
     if (DOM.mobileBackdrop) DOM.mobileBackdrop.classList.remove('active');
   }
@@ -1918,13 +1924,13 @@
           </div>
           <h3 style="font-size: 1.25rem; color: #fff;">No 2FA Keys Configured Yet</h3>
           <p class="sub-text mt-2" style="max-width: 420px; margin: 0.5rem auto 0 auto;">Add a 2FA Secret Key (e.g. JBSWY3DPEHPK3PXP) to any Login item or click below to create one.</p>
-          <button class="btn btn-primary mt-4" id="btn-empty-2fa-add">
+          <button type="button" class="btn btn-primary mt-4" id="btn-empty-2fa-add">
             <i class="fa-solid fa-plus"></i> Add First 2FA Key
           </button>
         </div>
       `;
       const btn = container.querySelector('#btn-empty-2fa-add');
-      if (btn) btn.addEventListener('click', openAddModal);
+      if (btn) btn.addEventListener('click', () => openAddModal({ initialFields: ['totp'] }));
       return;
     }
 
@@ -1945,7 +1951,7 @@
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.85rem; width:100%;">
           <div style="display:flex; align-items:center; gap:0.75rem; flex:1; overflow:hidden;">
             <div style="width:40px; height:40px; border-radius:10px; background:var(--bg-hover); border:1px solid var(--border-color); color:var(--accent-cyan); display:flex; align-items:center; justify-content:center; font-size:1.15rem; flex-shrink:0;">
-              <i class="fa-solid fa-shield-halved"></i>
+              ${getIconHtml(item)}
             </div>
             <div style="overflow:hidden; min-width:0;">
               <h4 style="margin:0; font-size:1.05rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</h4>
@@ -2945,7 +2951,7 @@
                   <button type="button" class="btn-icon btn-copy-row-val" data-val="${escapeHtml(hist.password || '')}" title="Copy Previous Password" style="width:26px; height:26px;">
                     <i class="fa-regular fa-copy"></i>
                   </button>
-                  <button type="button" class="btn-restore-hist-pass" data-item-id="${escapeHtml(item.id)}" data-hist-index="${origIdx}" title="Restore as active password">
+                  <button type="button" class="btn-restore-hist-pass" data-item-id="${escapeHtml(item.id)}" data-hist-index="${origIdx}" ${item.locked ? 'disabled title="Unlock page to restore password"' : 'title="Restore as active password"'}>
                     <i class="fa-solid fa-rotate-left"></i>
                     <span>Restore</span>
                   </button>
@@ -3008,13 +3014,14 @@
               </div>
               ${passRevsHtml}
               ${editRevsHtml}
+              ${editRevs.some(ev => /created|duplicated/i.test(ev.action || '')) ? '' : `
               <div class="history-timeline-item">
                 <span class="history-timeline-dot dot-created"></span>
                 <div class="history-event-header">
                   <span class="history-event-title">Item Created</span>
                   <span class="history-event-date">${formatDateTime(item.createdAt || item.updatedAt)}</span>
                 </div>
-              </div>
+              </div>`}
             </div>
           </div>
         </div>
@@ -3090,9 +3097,11 @@
               <span>Sub-pages</span>
               <span class="backlinks-count-pill">${directChildren.length}</span>
             </div>
-            <button type="button" id="btn-preview-add-subpage" class="btn-preview-add-subpage" data-parent-id="${escapeHtml(item.id)}" data-parent-type="${escapeHtml(item.type || 'login')}">
-              <i class="fa-solid fa-plus"></i> Add Sub-page
-            </button>
+            ${!item.locked ? `
+              <button type="button" id="btn-preview-add-subpage" class="btn-preview-add-subpage" data-parent-id="${escapeHtml(item.id)}" data-parent-type="${escapeHtml(item.type || 'login')}">
+                <i class="fa-solid fa-plus"></i> Add Sub-page
+              </button>
+            ` : ''}
           </div>
           ${directChildren.length > 0 ? `
             <div class="notion-subpages-list">
@@ -3106,7 +3115,7 @@
                 </button>
               `).join('')}
             </div>
-          ` : '<div style="font-size:0.76rem; color:var(--text-dim);">No nested sub-pages yet. Click "+ Add Sub-page" or use /subpage while editing.</div>'}
+          ` : `<div style="font-size:0.76rem; color:var(--text-dim);">${item.locked ? 'No nested sub-pages. Unlock page to add one.' : 'No nested sub-pages yet. Click "+ Add Sub-page" or use /subpage while editing.'}</div>`}
         </div>
       `;
     }
@@ -3120,7 +3129,7 @@
           <span style="font-size:0.75rem; color:#94a3b8; text-transform:uppercase; font-weight:600; display:block; margin-bottom:0.4rem;">Labels</span>
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
             ${tagBadges}
-            ${!isShared ? `<button type="button" id="btn-preview-quick-label" class="btn-quick-tag-trigger" data-item-id="${escapeHtml(item.id)}" title="Edit Labels"><i class="fa-solid fa-plus"></i><span>Labels</span></button>` : ''}
+            ${(!isShared && !item.locked) ? `<button type="button" id="btn-preview-quick-label" class="btn-quick-tag-trigger" data-item-id="${escapeHtml(item.id)}" title="Edit Labels"><i class="fa-solid fa-plus"></i><span>Labels</span></button>` : ''}
           </div>
         </div>
       `;
@@ -4018,7 +4027,35 @@
 
     if (items.length === 0) {
       DOM.itemsContainer.classList.add('hidden');
-      if (DOM.emptyState) DOM.emptyState.classList.remove('hidden');
+      if (DOM.emptyState) {
+        const emptyTitleEl = DOM.emptyState.querySelector('h3');
+        const emptyDescEl = DOM.emptyState.querySelector('p');
+        const cat = state.currentCategory || 'all';
+        const hasFilter = !!((state.searchQuery || '').trim() || state.selectedTag);
+        let hideEmptyAdd = false;
+        if (hasFilter) {
+          if (emptyTitleEl) emptyTitleEl.textContent = 'No Matching Items Found';
+          if (emptyDescEl) emptyDescEl.textContent = 'Try clearing your search query or selected label filter.';
+          hideEmptyAdd = true;
+        } else if (cat === 'trash') {
+          if (emptyTitleEl) emptyTitleEl.textContent = 'Trash Is Empty';
+          if (emptyDescEl) emptyDescEl.textContent = 'Deleted items are kept here for 30 days before permanent removal.';
+          hideEmptyAdd = true;
+        } else if (cat === 'archive') {
+          if (emptyTitleEl) emptyTitleEl.textContent = 'Archive Is Empty';
+          if (emptyDescEl) emptyDescEl.textContent = 'Archived items stay safely stored here out of your active vault.';
+          hideEmptyAdd = true;
+        } else if (cat === 'favorite') {
+          if (emptyTitleEl) emptyTitleEl.textContent = 'No Starred Favorites Yet';
+          if (emptyDescEl) emptyDescEl.textContent = 'Pin important items to keep them quickly accessible at the top.';
+          hideEmptyAdd = true;
+        } else {
+          if (emptyTitleEl) emptyTitleEl.textContent = 'No Items Found';
+          if (emptyDescEl) emptyDescEl.textContent = 'Your vault is empty in this category or no search matches were found.';
+        }
+        if (DOM.btnEmptyAdd) DOM.btnEmptyAdd.classList.toggle('hidden', hideEmptyAdd);
+        DOM.emptyState.classList.remove('hidden');
+      }
       return;
     }
 
@@ -4206,6 +4243,9 @@
                 <button type="button" class="vault-table-mini-btn btn-table-restore" data-item-id="${escapeHtml(item.id)}" title="Restore from Trash">
                   <i class="fa-solid fa-trash-can-arrow-up"></i>
                 </button>
+                <button type="button" class="vault-table-mini-btn btn-table-wipe text-danger" data-item-id="${escapeHtml(item.id)}" title="Delete Forever">
+                  <i class="fa-solid fa-fire"></i>
+                </button>
               ` : `
                 <button type="button" class="vault-table-mini-btn btn-table-trash" data-item-id="${escapeHtml(item.id)}" title="Move to Trash">
                   <i class="fa-solid fa-trash"></i>
@@ -4314,6 +4354,9 @@
     });
     wrap.querySelectorAll('.btn-table-restore').forEach(btn => {
       btn.addEventListener('click', () => restoreFromTrash(btn.dataset.itemId));
+    });
+    wrap.querySelectorAll('.btn-table-wipe').forEach(btn => {
+      btn.addEventListener('click', () => deleteItem(btn.dataset.itemId));
     });
     wrap.querySelectorAll('.btn-table-label').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -4488,8 +4531,14 @@
 
     let iconHtml = getIconHtml(item);
 
-    let subText = [item.username, item.email].filter(Boolean).join(' • ') || item.cardnumber || item.accountno || item.bankname || 'Secure Item';
+    let maskedCardSub = '';
+    if (item.cardnumber) {
+      const digits = String(item.cardnumber).replace(/\s+/g, '');
+      maskedCardSub = digits.length >= 4 ? `•••• •••• •••• ${digits.slice(-4)}` : '•••• ••••';
+    }
+    let subText = [item.username, item.email].filter(Boolean).join(' • ') || maskedCardSub || item.accountno || item.bankname || 'Secure Item';
     let displayPass = item.password ? '••••••••••••' : (item.cvv ? '•••' : (item.pin ? '••••' : 'Encrypted Data'));
+    const copySecretLabel = item.password ? 'Copy Password' : (item.pin ? 'Copy PIN' : (item.cvv ? 'Copy CVV' : 'Copy Secret'));
 
     let totpHtml = '';
     if (item.totp) {
@@ -4543,7 +4592,7 @@
         <div class="item-title-block" style="cursor:pointer;" title="Click to View Details">
           <div class="item-title" style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
             <span>${escapeHtml(item.title)}</span>
-            ${item.favorite ? '<i class="fa-solid fa-star" style="color:var(--accent-yellow); font-size:0.85rem;" title="Pinned"></i>' : ''}
+            ${item.favorite ? '<button type="button" class="btn-card-star-inline" title="Unpin from Top" aria-label="Unpin from Top"><i class="fa-solid fa-star"></i></button>' : ''}
             ${item.locked ? '<i class="fa-solid fa-lock card-lock-icon" title="Page Locked (Read-Only)"></i>' : ''}
             ${parentItem ? `<span class="card-parent-pill" title="Sub-page in ${escapeHtml(parentItem.title)}">↳ ${escapeHtml(parentItem.title)}</span>` : ''}
           </div>
@@ -4638,7 +4687,7 @@
               <button type="button" class="btn-icon btn-toggle-vis" data-id="${item.id}" title="Toggle Show/Hide">
                 <i class="fa-regular fa-eye"></i>
               </button>
-              <button type="button" class="btn-icon btn-copy-pass" data-id="${item.id}" title="Copy Code">
+              <button type="button" class="btn-icon btn-copy-pass" data-id="${item.id}" title="${copySecretLabel}">
                 <i class="fa-regular fa-copy"></i>
               </button>
             ` : ''}
@@ -4693,6 +4742,14 @@
       if (card.dataset.isDragging === 'true') return;
       openPreviewModal(item.id);
     });
+
+    const btnInlineStar = card.querySelector('.btn-card-star-inline');
+    if (btnInlineStar) {
+      btnInlineStar.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavorite(item.id);
+      });
+    }
 
     card.querySelectorAll('.tag-badge').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -5147,8 +5204,9 @@
     let weakCount = 0;
     const passMap = {};
     let reusedCount = 0;
+    const activeHealthItems = notDeleted.filter(i => !i.archived);
 
-    all.forEach(item => {
+    activeHealthItems.forEach(item => {
       if (item.password && item.password.trim() !== '') {
         const st = Generator.calculateStrength(item.password);
         const isStale = isItemPasswordOutdated(item);
@@ -5187,8 +5245,9 @@
     }
     if (state.selectedTag) titleText += ` (#${state.selectedTag})`;
 
+    const shownCount = getFilteredAndSortedItems().length;
     if (DOM.currentCatTitle) DOM.currentCatTitle.textContent = titleText;
-    if (DOM.itemsCounter) DOM.itemsCounter.textContent = `${getFilteredAndSortedItems().length} items displayed`;
+    if (DOM.itemsCounter) DOM.itemsCounter.textContent = `${shownCount} ${shownCount === 1 ? 'item' : 'items'} displayed`;
 
     renderCustomCategoriesSidebar();
   }
@@ -5904,11 +5963,16 @@
     if (!state.customCategories || state.customCategories.length === 0) return;
 
     const notDeleted = state.vaultItems.filter(i => !i.deleted);
+    const activeViewEl = document.querySelector('.view-section.active');
+    const isVaultSideActive = !activeViewEl || activeViewEl.id === 'view-vault' || (
+      (activeViewEl.id === 'view-preview' || activeViewEl.id === 'view-item-edit') &&
+      getSidebarViewForTransientState() === 'view-vault'
+    );
 
     state.customCategories.forEach(cat => {
       const count = notDeleted.filter(i => !i.archived && i.type === cat.id).length;
       const btn = document.createElement('div');
-      btn.className = `nav-item ${state.currentCategory === cat.id ? 'active' : ''}`;
+      btn.className = `nav-item ${(isVaultSideActive && state.currentCategory === cat.id) ? 'active' : ''}`;
       btn.dataset.category = cat.id;
       btn.innerHTML = `
         ${renderIconGlyphHtml(cat.icon || 'fa-folder', `color:${escapeHtml(cat.color || '#8b5cf6')}; font-size:0.95rem;`)}
@@ -8401,8 +8465,9 @@
     if (DOM.itemStrengthBar) DOM.itemStrengthBar.className = 'strength-bar';
     renderInlineFormLabels([]);
 
-    state.activeFieldKeys = new Set();
-    state.editingBlocks = [createNotionBlock('text')];
+    const initialFields = Array.isArray(opts.initialFields) ? opts.initialFields.filter(Boolean) : [];
+    state.activeFieldKeys = new Set(initialFields);
+    state.editingBlocks = initialFields.length > 0 ? [] : [createNotionBlock('text')];
     applyModularFieldVisibility();
     renderNotionBlocksEditor();
     renderEditorBreadcrumbs();
@@ -8411,8 +8476,12 @@
     resetEditorHistory(opts.parentId ? ('new:' + opts.parentId) : 'new', 0);
 
     switchView(DOM.viewItemEdit, { preserveScroll: !!opts.preserveScroll });
-    if (DOM.itemTitleInput && window.innerWidth > 992) {
-      setTimeout(() => DOM.itemTitleInput.focus({ preventScroll: true }), 40);
+    if (window.innerWidth > 992) {
+      if (initialFields.includes('totp') && DOM.itemTotp) {
+        setTimeout(() => DOM.itemTotp.focus({ preventScroll: true }), 40);
+      } else if (DOM.itemTitleInput) {
+        setTimeout(() => DOM.itemTitleInput.focus({ preventScroll: true }), 40);
+      }
     }
   }
 
@@ -9380,7 +9449,7 @@
                   ${isStale ? '<span class="badge-pill audit-pill-outdated"><i class="fa-solid fa-triangle-exclamation"></i> Outdated</span>' : ''}
                 </span>
               </div>
-              <button class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
+              <button type="button" class="btn btn-outline btn-sm btn-edit" data-id="${item.id}" style="flex-shrink:0;">Fix Password</button>
             </div>
           `;
           }).join('')}
@@ -9418,7 +9487,7 @@
       if (val !== '' && val !== null && val !== undefined &&
           key !== 'id' && key !== 'passwordHistory' && key !== 'editHistory' &&
           key !== 'parentId' && key !== 'linkedIds' && key !== 'locked' &&
-          key !== 'favorite' && key !== 'deleted' && key !== 'archived' && 
+          key !== 'tags' && key !== 'favorite' && key !== 'deleted' && key !== 'archived' && 
           key !== 'orderIndex' && key !== 'createdAt' && key !== 'passwordUpdatedAt') {
         if (Array.isArray(val) && val.length === 0) continue;
         sharePayload[key] = val;
@@ -10169,7 +10238,8 @@
           const curIdx = idx++;
           const isActive = curIdx === cmdPaletteState.activeIdx;
           const catName = getItemCategoryDisplayName(item.type);
-          const sub = item.email || item.username || item.bankname || item.url || catName;
+          const sub = item.email || item.username || item.bankname || item.url || '';
+          const metaLine = sub && sub !== catName ? `${sub} · ${catName}` : catName;
           const userVal = item.username || item.email || '';
           const secretVal = item.password || item.pin || '';
           const secretLabel = item.password ? 'Pass' : (item.pin ? 'PIN' : '');
@@ -10179,7 +10249,7 @@
                 <div class="cmd-result-icon">${getIconHtml(item)}</div>
                 <div class="cmd-result-meta">
                   <span class="cmd-result-title">${escapeHtml(item.title || 'Untitled')}</span>
-                  <span class="cmd-result-sub">${escapeHtml(sub)} · ${escapeHtml(catName)}</span>
+                  <span class="cmd-result-sub">${escapeHtml(metaLine)}</span>
                 </div>
               </div>
               <div class="cmd-quick-actions">
@@ -10231,6 +10301,7 @@
               showToast('Invalid 2FA secret key', 'error');
             }
           }
+          if (cmdInput) cmdInput.focus({ preventScroll: true });
         });
       });
 
@@ -10889,6 +10960,10 @@
     const desktopSidebarClose = document.getElementById('desktop-sidebar-close');
     if (desktopSidebarClose) {
       desktopSidebarClose.addEventListener('click', () => {
+        if (window.innerWidth <= 992) {
+          closeMobileMenu();
+          return;
+        }
         if (DOM.app) DOM.app.classList.add('sidebar-collapsed');
         localStorage.setItem('sidebar_collapsed', 'true');
       });
@@ -10957,7 +11032,7 @@
 
 
     function setActiveSidebarButton(targetBtn) {
-      document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.sidebar .nav-item').forEach(b => b.classList.remove('active'));
       if (targetBtn) targetBtn.classList.add('active');
     }
 
@@ -11018,7 +11093,7 @@
     }
 
     if (DOM.btnAdd2fa) {
-      DOM.btnAdd2fa.addEventListener('click', openAddModal);
+      DOM.btnAdd2fa.addEventListener('click', () => openAddModal({ initialFields: ['totp'] }));
     }
 
     if (DOM.navGen) {
@@ -11447,7 +11522,7 @@
   }
 
   function setSidebarActiveForState(viewId = 'view-vault') {
-    document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.sidebar .nav-item').forEach(b => b.classList.remove('active'));
     const viewBtnMap = {
       'view-authenticator': DOM.navAuth,
       'view-generator': DOM.navGen,
@@ -11461,7 +11536,7 @@
     }
     if (viewId === 'view-vault') {
       const cat = state.currentCategory || 'all';
-      const target = document.querySelector(`.sidebar-nav .nav-item[data-category="${CSS.escape(cat)}"]`);
+      const target = document.querySelector(`.sidebar .nav-item[data-category="${CSS.escape(cat)}"]`);
       if (target) target.classList.add('active');
     }
   }

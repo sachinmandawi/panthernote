@@ -619,6 +619,15 @@ body {
   outline: none;
 }
 
+.nav-item:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid rgba(139, 92, 246, 0.55);
+  outline-offset: -2px;
+}
+
 .nav-item i {
   font-size: 1.1rem;
   width: 20px;
@@ -4004,7 +4013,7 @@ html, body {
 
   pointer-events: none;
 
-  transition: opacity var(--transition-normal);
+  transition: opacity 0.15s ease;
 
 }
 
@@ -4077,7 +4086,7 @@ html, body {
 
     pointer-events: none;
 
-    transition: left 0.25s ease, visibility 0.25s ease;
+    transition: left 0.15s ease, visibility 0s linear 0.15s;
 
     box-shadow: none !important;
 
@@ -4093,6 +4102,16 @@ html, body {
 
     pointer-events: auto;
 
+    transition: left 0.15s ease, visibility 0s linear 0s;
+
+  }
+
+  .app-container.sidebar-collapsed .sidebar {
+    margin-left: 0 !important;
+  }
+
+  #mobile-menu-close {
+    flex-shrink: 0;
   }
 
 
@@ -8333,6 +8352,24 @@ html, body {
   color: #fbbf24;
   font-size: 0.78rem;
   flex-shrink: 0;
+}
+
+.btn-card-star-inline {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--accent-yellow);
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-card-star-inline:hover {
+  transform: scale(1.1);
 }
 
 .vault-table-mini-btn.btn-table-lock.is-locked {

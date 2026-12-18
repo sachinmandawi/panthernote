@@ -20,7 +20,7 @@
   <!-- FontAwesome Free Icons for UI -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="styles.css?v=202612182135">
+  <link rel="stylesheet" href="styles.css?v=202612182210">
   
   <!-- Mobile Drag and Drop Polyfill CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.min.css">
@@ -232,7 +232,7 @@
         <button type="button" id="mobile-menu-close" class="btn-icon mobile-only" title="Close Sidebar" aria-label="Close Sidebar">
           <i class="fa-solid fa-xmark"></i>
         </button>
-        <button type="button" id="desktop-sidebar-close" class="btn-icon hide-mobile" title="Close Sidebar" style="font-size:0.9rem; color:var(--text-muted);">
+        <button type="button" id="desktop-sidebar-close" class="btn-icon hide-mobile" title="Collapse Sidebar" aria-label="Collapse Sidebar" style="font-size:0.9rem; color:var(--text-muted);">
           <i class="fa-solid fa-angles-left"></i>
         </button>
       </div>
@@ -520,7 +520,7 @@
             </div>
             <h3>No Items Found</h3>
             <p>Your vault is empty in this category or no search matches were found.</p>
-            <button id="btn-empty-add" class="btn btn-primary mt-4">
+            <button type="button" id="btn-empty-add" class="btn btn-primary mt-4">
               <i class="fa-solid fa-plus"></i> Add Your First Item
             </button>
           </div>
@@ -968,7 +968,7 @@
                           </div>
                         </div>
                         <div class="item-tags-input-row">
-                          <input type="text" id="item-tags" placeholder="Type label name (e.g. work, crypto)...">
+                          <input type="text" id="item-tags" placeholder="Comma-separated labels (e.g. #work, #crypto)...">
                           <button type="button" id="btn-add-inline-form-tag" class="btn btn-primary item-tags-add-btn">
                             <i class="fa-solid fa-plus"></i> Add Label
                           </button>
@@ -1028,7 +1028,7 @@
                 <p class="sub-text">Google Authenticator replacement. Real-time 30-second 6-digit TOTP codes for all your accounts.</p>
               </div>
             </div>
-            <button id="btn-add-2fa" class="btn btn-primary">
+            <button type="button" id="btn-add-2fa" class="btn btn-primary">
               <i class="fa-solid fa-plus"></i> Add 2FA Key
             </button>
           </div>
@@ -1648,7 +1648,7 @@
   <!-- Mobile Drag and Drop Polyfill (JS only - CSS loaded in head) -->
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/scroll-behaviour.min.js"></script>
-  <script src="app.js?v=202612182135"></script>
+  <script src="app.js?v=202612182210"></script>
 
   <!-- SWITCH GITHUB ACCOUNT MODAL (OPTION B) -->
   <div id="modal-switch-github" class="modal-overlay hidden switch-github-overlay" style="z-index: 10000; align-items:center; justify-content:center; background: rgba(12, 12, 12, 0.74); backdrop-filter: none;">
